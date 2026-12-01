@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gêmeo digital de carro · PDI + CG</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <aside id="hud">
+      <h1>Gêmeo digital de carro</h1>
+      <p id="status">Carregando OpenCV.js e o modelo de IA…</p>
+      <div class="previews">
+        <figure><canvas id="preview-overlay"></canvas><figcaption>Entrada + detecção (TF.js) + contorno (OpenCV)</figcaption></figure>
+        <figure><canvas id="preview-mask"></canvas><figcaption>Máscara após GrabCut + morfologia</figcaption></figure>
+      </div>
+      <dl id="info"></dl>
+      <div id="palette"></div>
+    </aside>
+    <input id="file" type="file" accept="image/*,video/*" hidden />
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
