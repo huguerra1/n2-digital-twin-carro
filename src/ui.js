@@ -32,13 +32,15 @@ export const params = {
   rimColor: '#58a6ff',
   // 360°: várias fotos em volta do carro
   car360: 'seq06',
+  model360: 'molde',
+  morph360: 3,
   convexTop: 0.55,
   tolerance: 2,
   resolution: 112,
   smoothing: 2,
   calibIterations: 140,
   maxTriangles: 400000,
-  texture360: 'fotos',
+  texture360: 'cor',
   sharpness: 6,
   selfLight: 0.35,
   play360: true,
@@ -84,15 +86,17 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
   cg.add(params, 'wireframe').name('Wireframe');
   cg.addColor(params, 'rimColor').name('Luz de recorte').onChange((v) => rimLight.color.set(v));
 
-  const m360 = gui.addFolder('360° · escultura por silhuetas');
+  const m360 = gui.addFolder('360° · fotos em volta do carro');
   const car360 = m360.add(params, 'car360', { 'Tata Nano (amarelo)': 'seq06' }).name('Carro (fotos EPFL)');
+  m360.add(params, 'model360', { 'Molde ajustado às fotos': 'molde', 'Escultura por silhuetas': 'escultura' }).name('Gêmeo 3D');
   m360.add({ gerar: onBuild360 }, 'gerar').name('▶ Gerar gêmeo 360°');
+  m360.add(params, 'morph360', 1, 15, 2).name('Kernel morfologia (360°)');
   m360.add(params, 'convexTop', 0, 0.9, 0.05).name('Envoltória no topo (fração)');
   m360.add(params, 'tolerance', 0, 5, 1).name('Vistas que podem discordar');
   m360.add(params, 'resolution', 64, 160, 8).name('Resolução da grade');
   m360.add(params, 'smoothing', 0, 4, 1).name('Suavização (passadas)');
   m360.add({ refazer: onRemesh360 }, 'refazer').name('↻ Refazer malha (mesma calibração)');
-  m360.add(params, 'texture360', { 'Fotos projetadas': 'fotos', 'Cor média': 'cor' }).name('Textura');
+  m360.add(params, 'texture360', { 'Pintura sólida': 'cor', 'Fotos projetadas': 'fotos' }).name('Textura');
   m360.add(params, 'sharpness', 1, 24, 1).name('Nitidez da textura');
   m360.add(params, 'selfLight', 0, 1, 0.05).name('Luz própria da foto');
   m360.add(params, 'play360').name('Reproduzir a volta');

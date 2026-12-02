@@ -1,5 +1,5 @@
 // Modo 360°: fotos de uma volta completa do carro → IA acha o carro em cada foto → OpenCV recorta → o worker calibra
-// a câmera, esculpe o volume e gera a malha → a cena mostra o gêmeo pintado com as próprias fotos.
+// a câmera e ajusta um molde de carro às silhuetas (ou esculpe o volume) → a cena mostra o gêmeo pintado com as fotos.
 import * as THREE from 'three';
 import { detectCar } from './vision/model.js';
 
@@ -37,7 +37,7 @@ function createWorker() {
 const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k]]));
 const grow = ([x, y, w, h], f) => [x - w * f, y - h * f, w * (1 + 2 * f), h * (1 + 2 * f)];
 const SEG_KEYS = ['blur', 'blurSize', 'sigmaColor', 'bboxMargin', 'gcIterations', 'gcMaxWidth', 'morphSize', 'convexTop'];
-const BUILD_KEYS = ['tolerance', 'resolution', 'smoothing', 'calibIterations', 'maxTriangles'];
+const BUILD_KEYS = ['model360', 'tolerance', 'resolution', 'smoothing', 'calibIterations', 'maxTriangles'];
 
 export class Mode360 {
   constructor({ view, twin, params, overlay, maskCanvas, onStatus, onPanel }) {
@@ -79,6 +79,10 @@ export class Mode360 {
     this.worker.on('mesh', (mesh) => {
       this.twin.setGeometry(mesh);
       this.onStatus(`Esculpindo: ${mesh.step}/${mesh.total} vistas aplicadas, ${mesh.triangles.toLocaleString('pt-BR')} triângulos…`);
+    });
+    this.worker.on('fit', (mesh) => {
+      this.twin.setGeometry(mesh);
+      this.onStatus(`Ajustando o molde às silhuetas: etapa ${mesh.stage}/3, ${mesh.evals} tentativas, ${(mesh.loss * 100).toFixed(1)}% de diferença…`);
     });
     this.onStatus('Carregando o OpenCV no worker…');
     await this.worker.call('init');
@@ -125,7 +129,7 @@ export class Mode360 {
       this.work.height = H;
       const ctx = this.work.getContext('2d', { willReadFrequently: true });
       const stats = { tf: 0, gc: 0, detected: 0 };
-      this.twin.uniforms.uCount.value = 0; // até calibrar, a malha parcial usa a cor média
+      this.twin.uniforms.uCount.value = 0; // até calibrar, a malha parcial usa a cor da pintura
       for (const [i, v] of this.views.entries()) {
         ctx.drawImage(v.image, 0, 0);
         let t = performance.now();
@@ -136,7 +140,9 @@ export class Mode360 {
         v.bbox = grow(v.det?.bbox ?? v.datasetBox, 0.04);
         const imageData = ctx.getImageData(0, 0, W, H);
         t = performance.now();
-        const r = await this.worker.call('mask', { index: i, imageData, bbox: v.bbox, params: pick(this.params, SEG_KEYS) }, [imageData.data.buffer]);
+        // O 360° tem kernel próprio: com o do modo foto (9), a faixa fina de teto das fotos de frente e de trás some.
+        const params = { ...pick(this.params, SEG_KEYS), morphSize: this.params.morph360 };
+        const r = await this.worker.call('mask', { index: i, imageData, bbox: v.bbox, params }, [imageData.data.buffer]);
         stats.gc += performance.now() - t;
         v.mask = r.mask;
         v.polygon = r.polygon;
@@ -145,7 +151,8 @@ export class Mode360 {
         this.#drawView(i, v.det);
         this.onStatus(`Vista ${i + 1}/${this.views.length} (${v.angle.toFixed(0)}°): ${v.det ? `${v.det.label} ${(v.det.score * 100).toFixed(0)}%` : 'sem detecção, caixa do dataset'}`);
       }
-      this.twin.setPaint(this.#meanColor());
+      const { paint } = await this.worker.call('paint', { k: this.params.kClusters });
+      this.twin.setPaint(paint ?? [128, 128, 128]);
       this.twin.group.visible = true;
       this.twin.group.rotation.y = 0;
       await this.#sculpt(true);
@@ -159,7 +166,7 @@ export class Mode360 {
     }
   }
 
-  // Refaz só a escultura e a malha (tolerância, resolução, suavização), sem recortar nem calibrar de novo.
+  // Refaz só o gêmeo 3D (molde ou escultura), sem recortar nem calibrar de novo.
   async remesh() {
     if (this.busy || !this.result) return;
     this.busy = true;
@@ -177,6 +184,8 @@ export class Mode360 {
     const { largura: width, altura: height, focalPx, sentido: dir, comprimento: length } = this.meta;
     const result = await this.worker.call('build', {
       angles: this.views.map((v) => v.angle),
+      // Caixa sem a margem do GrabCut: a base dela marca onde os pneus tocam o chão.
+      boxes: this.views.map((v) => v.det?.bbox ?? v.datasetBox),
       img: { width, height },
       focalPx,
       dir,
@@ -197,23 +206,6 @@ export class Mode360 {
     const cell = ctx.getImageData(x, y, W, H);
     for (let p = 0; p < mask.length; p++) cell.data[p * 4 + 3] = mask[p];
     ctx.putImageData(cell, x, y);
-  }
-
-  // Cor média dos pixels de carro em todas as fotos: pinta o que nenhuma foto enxerga.
-  #meanColor() {
-    const sum = [0, 0, 0];
-    let n = 0;
-    const ctx = this.work.getContext('2d', { willReadFrequently: true });
-    for (const v of this.views) {
-      ctx.drawImage(v.image, 0, 0);
-      const { data } = ctx.getImageData(0, 0, this.work.width, this.work.height);
-      for (let p = 0; p < v.mask.length; p += 3) {
-        if (!v.mask[p]) continue;
-        for (let c = 0; c < 3; c++) sum[c] += data[p * 4 + c];
-        n++;
-      }
-    }
-    return n ? sum.map((s) => s / n) : [128, 128, 128];
   }
 
   #drawView(i, det) {
@@ -371,8 +363,10 @@ export class Mode360 {
     rows.push(['GrabCut', `${(s.gc / s.n).toFixed(0)} ms/foto (worker)`]);
     rows.push(['Calibração', `${(r.calScore * 100).toFixed(1)}% coerente · ${(r.ms.calibration / 1000).toFixed(1)} s`]);
     rows.push(['Câmera', `${r.cal.distance.toFixed(1)} m do eixo · ${r.cal.cameraHeight.toFixed(2)} m de altura`]);
-    rows.push(['Escultura', `${r.voxels.toLocaleString('pt-BR')} voxels · ${r.triangles.toLocaleString('pt-BR')} triângulos`]);
+    if (r.fit) rows.push(['Molde', `${(r.fit.iou * 100).toFixed(1)}% de sobreposição · ${r.fit.evals} tentativas · ${(r.ms.fit / 1000).toFixed(1)} s`]);
+    else rows.push(['Escultura', `${r.voxels.toLocaleString('pt-BR')} voxels · ${r.triangles.toLocaleString('pt-BR')} triângulos`]);
     rows.push(['Medidas', `${r.dims.length.toFixed(2)} × ${r.dims.width.toFixed(2)} × ${r.dims.height.toFixed(2)} m`]);
+    if (r.fit) rows.push(['Entre-eixos', `${r.dims.wheelbase.toFixed(2)} m · roda ⌀ ${r.dims.wheelDiameter.toFixed(2)} m`]);
     rows.push(['Tempo total', `${s.seconds?.toFixed(1) ?? '–'} s`]);
     return rows;
   }

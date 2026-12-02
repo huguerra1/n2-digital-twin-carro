@@ -1,12 +1,15 @@
-// Worker do modo 360°: GrabCut de cada vista, calibração da câmera, escultura por silhuetas e marching cubes.
+// Worker do modo 360°: GrabCut de cada vista, calibração da câmera e o gêmeo 3D: molde de carro ajustado às silhuetas
+// (padrão) ou escultura por silhuetas com marching cubes.
 // Fica fora da thread principal para a cena 3D continuar a 60 FPS enquanto o gêmeo é montado.
 // shortcut: o worker tem a própria cópia do OpenCV (+4 MB gzip na primeira vez que o modo 360° roda); unificar com a
 // da thread principal se o download pesar no laboratório.
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
-import { loadOpenCV, carMask } from './opencv.js';
+import { loadOpenCV, carMask, labSamples, paintPalette, paintColor } from './opencv.js';
 import { SEARCH_BOX, makeGrid, viewMatrix, cameraCenter, carve, calibrate, occupiedBox, smoothField } from './hull.js';
+import { initFromHull, fitCar, buildMesh, moldDims } from './carmodel.js';
 
 const masks = [];
+const colors = []; // amostras em Lab dos pixels de carro de cada vista, para a cor da pintura
 let cal = null;
 let calScore = 0;
 
@@ -19,6 +22,7 @@ const handlers = {
   mask({ index, imageData, bbox, params }) {
     const { mask, polygon, ms } = carMask(imageData, bbox, params);
     masks[index] = mask;
+    colors[index] = labSamples(imageData, mask, { band: [0.45, 0.8] }); // lataria: entre os vidros e as rodas
     const copy = mask.slice();
     return { result: { index, mask: copy, polygon, ms }, transfer: [copy.buffer] };
   },
@@ -26,11 +30,18 @@ const handlers = {
   // Uma nova sequência de fotos invalida máscaras e calibração.
   reset() {
     masks.length = 0;
+    colors.length = 0;
     cal = null;
     return {};
   },
 
-  build({ angles, img, focalPx, dir, length, params, recalibrate }) {
+  // Cor da pintura: k-means com a lataria de todas as vistas juntas, como no modo foto.
+  paint({ k }) {
+    const palette = paintPalette(colors.flat(), k);
+    return { result: { palette, paint: paintColor(palette) } };
+  },
+
+  build({ angles, boxes, img, focalPx, dir, length, params, recalibrate }) {
     const t0 = performance.now();
     if (!cal || recalibrate) {
       const r = calibrate({
@@ -50,10 +61,12 @@ const handlers = {
     }
     const tCal = performance.now() - t0;
 
-    // Caixa justa: escultura grosseira com todas as vistas, depois a grade fina só onde o carro está.
+    // Escultura grosseira com todas as vistas: dá o palpite do molde ou a caixa justa da escultura fina.
     const views = angles.map((a) => viewMatrix(a, cal, img));
     const coarse = makeGrid(SEARCH_BOX, 64, 42, 45);
-    const box = occupiedBox(coarse, carve(coarse, views, masks, img, { tolerance: params.tolerance }).occ, 2);
+    const coarseOcc = carve(coarse, views, masks, img, { tolerance: params.tolerance }).occ;
+    if (params.model360 === 'molde') return mold({ angles, boxes, views, img, length, params, coarse, coarseOcc, t0, tCal });
+    const box = occupiedBox(coarse, coarseOcc, 2);
     if (!box) throw new Error('a escultura ficou vazia: as máscaras não concordam entre si');
     const N = params.resolution;
     const n = N - 4; // o marching cubes ignora as 2 camadas de borda de cada lado
@@ -78,27 +91,65 @@ const handlers = {
     const mesh = polygonize(mc, grid, final, params.smoothing, frame);
     const tTotal = performance.now() - t0;
 
-    // Câmeras em metros, no mesmo referencial da malha, para a textura projetiva e para o modo "câmera da foto".
-    const toMeters = (p) => [(p[0] - frame.offset[0]) * frame.scale, (p[1] - frame.offset[1]) * frame.scale, (p[2] - frame.offset[2]) * frame.scale];
-    const cameras = angles.map((a, i) => ({
-      P: metricProjection(views[i], frame),
-      center: toMeters(cameraCenter(a, cal)),
-    }));
     let voxels = 0;
     for (const v of final) voxels += v;
-    const result = {
-      ...mesh,
-      cameras,
-      target: toMeters([cal.ax, cal.ht, cal.az]),
-      cal: { ...cal, cameraHeight: cal.hc * frame.scale + frame.offset[1] * -frame.scale, distance: frame.scale },
-      calScore,
-      dims: frame.dims,
-      voxels,
-      ms: { calibration: tCal, total: tTotal },
-    };
+    const result = { ...mesh, ...cameraData(angles, views, frame), calScore, dims: frame.dims, voxels, ms: { calibration: tCal, total: tTotal } };
     return { result, transfer: [mesh.positions.buffer, mesh.normals.buffer] };
   },
 };
+
+// Molde paramétrico: palpite pela escultura grosseira, ajuste às máscaras e malha lisa, pintada depois pelas fotos.
+// Durante o ajuste, manda o molde da vez para a cena mostrar o carro se encaixando nas silhuetas.
+function mold({ angles, boxes, views, img, length, params, coarse, coarseOcc, t0, tCal }) {
+  const hull = initFromHull(coarse, coarseOcc);
+  if (!hull) throw new Error('a escultura ficou vazia: as máscaras não concordam entre si');
+  const t1 = performance.now();
+  const fit = fitCar({
+    views,
+    masks,
+    boxes,
+    img,
+    init: hull,
+    tolerance: params.tolerance,
+    onProgress: ({ evals, stage, loss, params: p }) => {
+      if (evals % 80) return;
+      const mesh = buildMesh(p, length / p.length);
+      postMessage({ event: 'fit', stage, evals, loss, ...mesh }, [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer]);
+    },
+  });
+  const p = fit.params;
+  const { scale, dims } = moldDims(p, length);
+  const frame = { scale, offset: [p.x0, p.yg, p.z0], yaw: p.yaw };
+  const mesh = buildMesh(p, scale);
+  const result = {
+    ...mesh,
+    ...cameraData(angles, views, frame),
+    calScore,
+    dims,
+    fit: { iou: fit.iou, evals: fit.evals, params: p },
+    ms: { calibration: tCal, fit: performance.now() - t1, total: performance.now() - t0 },
+  };
+  return { result, transfer: [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer] };
+}
+
+// Câmeras em metros, no mesmo referencial da malha, para a textura projetiva e para o modo "câmera da foto".
+function cameraData(angles, views, frame) {
+  const toMeters = (q) => toFrame(q, frame);
+  return {
+    cameras: angles.map((a, i) => ({ P: metricProjection(views[i], frame), center: toMeters(cameraCenter(a, cal)) })),
+    target: toMeters([cal.ax, cal.ht, cal.az]),
+    cal: { ...cal, cameraHeight: (cal.hc - frame.offset[1]) * frame.scale, distance: frame.scale },
+  };
+}
+
+// Ponto do referencial da calibração para o da malha: X_m = escala · Rᵀ(guinada) · (X_D − offset).
+function toFrame(q, { scale, offset, yaw = 0 }) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const dx = q[0] - offset[0];
+  const dz = q[2] - offset[2];
+  return [(c * dx - s * dz) * scale, (q[1] - offset[1]) * scale, (s * dx + c * dz) * scale];
+}
 
 // Escala (metros por unidade D) pelo comprimento real e origem no centro do carro, no chão.
 function metricFrame(grid, occ, length) {
@@ -108,9 +159,11 @@ function metricFrame(grid, occ, length) {
   return { scale, offset, dims: { length, width: (b.z1 - b.z0) * scale, height: (b.y1 - b.y0) * scale } };
 }
 
-// P em metros: X_D = X_m / escala + offset, então P_m = P_D · [I/escala | offset].
-function metricProjection(P, { scale, offset }) {
-  return P.map((r) => [r[0] / scale, r[1] / scale, r[2] / scale, r[0] * offset[0] + r[1] * offset[1] + r[2] * offset[2] + r[3]]);
+// P em metros: X_D = R(guinada) · X_m / escala + offset, então P_m = P_D · [R/escala | offset].
+function metricProjection(P, { scale, offset, yaw = 0 }) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return P.map((r) => [(c * r[0] - s * r[2]) / scale, r[1] / scale, (s * r[0] + c * r[2]) / scale, r[0] * offset[0] + r[1] * offset[1] + r[2] * offset[2] + r[3]]);
 }
 
 // Ocupação → campo suavizado → marching cubes → posições e normais em metros.

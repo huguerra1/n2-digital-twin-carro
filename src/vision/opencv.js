@@ -161,25 +161,7 @@ export function analyzeCar(canvas, bbox, p, out) {
         if (mask.data[i]) values.push(lab.data[i * 3], lab.data[i * 3 + 1], lab.data[i * 3 + 2]);
       }
     }
-    const palette = [];
-    const n = values.length / 3;
-    const K = Math.min(p.kClusters, n);
-    if (K > 0) {
-      const samples = keep(cv.matFromArray(n, 3, cv.CV_32F, values));
-      const labels = keep(new cv.Mat());
-      const centers = keep(new cv.Mat());
-      const criteria = new cv.TermCriteria(cv.TermCriteria_EPS + cv.TermCriteria_MAX_ITER, 10, 1.0);
-      cv.kmeans(samples, K, labels, criteria, 2, cv.KMEANS_PP_CENTERS, centers);
-      const counts = new Array(K).fill(0);
-      for (const l of labels.data32S) counts[l]++;
-      const centerLab = keep(cv.matFromArray(1, K, cv.CV_8UC3, Array.from(centers.data32F, Math.round)));
-      const centerRgb = keep(new cv.Mat());
-      cv.cvtColor(centerLab, centerRgb, cv.COLOR_Lab2RGB);
-      for (let i = 0; i < K; i++) {
-        palette.push({ rgb: Array.from(centerRgb.data.slice(i * 3, i * 3 + 3)), share: counts[i] / n });
-      }
-      palette.sort((a, b) => b.share - a.share);
-    }
+    const palette = paintPalette(values, p.kClusters);
 
     return { polygon, rect, centroid, wheels, palette, ms: performance.now() - t0 };
   } finally {
@@ -236,4 +218,81 @@ export function carMask(imageData, bbox, p) {
   } finally {
     for (const mat of mats) mat.delete();
   }
+}
+
+// Paleta do carro: k-means nos pixels em Lab (L, a, b seguidos em `values`), do maior grupo para o menor.
+// O maior grupo é a pintura; vidro, pneu e reflexo ficam nos outros.
+export function paintPalette(values, k) {
+  const mats = [];
+  const keep = (m) => (mats.push(m), m);
+  try {
+    const palette = [];
+    const n = values.length / 3;
+    const K = Math.min(k, n);
+    if (K > 0) {
+      const samples = keep(cv.matFromArray(n, 3, cv.CV_32F, values));
+      const labels = keep(new cv.Mat());
+      const centers = keep(new cv.Mat());
+      const criteria = new cv.TermCriteria(cv.TermCriteria_EPS + cv.TermCriteria_MAX_ITER, 10, 1.0);
+      cv.kmeans(samples, K, labels, criteria, 2, cv.KMEANS_PP_CENTERS, centers);
+      const counts = new Array(K).fill(0);
+      for (const l of labels.data32S) counts[l]++;
+      const centerLab = keep(cv.matFromArray(1, K, cv.CV_8UC3, Array.from(centers.data32F, Math.round)));
+      const centerRgb = keep(new cv.Mat());
+      cv.cvtColor(centerLab, centerRgb, cv.COLOR_Lab2RGB);
+      for (let i = 0; i < K; i++) {
+        const lab = Array.from(centers.data32F.slice(i * 3, i * 3 + 3));
+        palette.push({ rgb: Array.from(centerRgb.data.slice(i * 3, i * 3 + 3)), lab, share: counts[i] / n });
+      }
+      palette.sort((a, b) => b.share - a.share);
+    }
+    return palette;
+  } finally {
+    for (const mat of mats) mat.delete();
+  }
+}
+
+// Amostra em Lab dos pixels de carro (máscara ≠ 0) de uma foto, uns `max` no máximo, para a paleta do 360°.
+// band: faixa da altura do carro na foto, de cima para baixo, de onde a amostra sai. A lataria fica entre a linha dos
+// vidros e as rodas; acima há vidro e, abaixo, pneu e sombra, escuros, que somados passam da pintura.
+export function labSamples(imageData, mask, { band = [0, 1], max = 3000 } = {}) {
+  const W = imageData.width;
+  const src = cv.matFromImageData(imageData);
+  const rgb = new cv.Mat();
+  const lab = new cv.Mat();
+  try {
+    cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+    cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab);
+    let top = Infinity;
+    let bottom = -1;
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      top = Math.min(top, Math.floor(i / W));
+      bottom = Math.floor(i / W);
+    }
+    const from = Math.ceil(top + band[0] * (bottom - top)) * W;
+    const to = Math.min(mask.length, (Math.floor(top + band[1] * (bottom - top)) + 1) * W);
+    let area = 0;
+    for (let i = from; i < to; i++) if (mask[i]) area++;
+    const step = Math.max(1, Math.round(area / max));
+    const values = [];
+    let seen = 0;
+    for (let i = from; i < to; i++) {
+      if (mask[i] && seen++ % step === 0) values.push(lab.data[3 * i], lab.data[3 * i + 1], lab.data[3 * i + 2]);
+    }
+    return values;
+  } finally {
+    src.delete();
+    rgb.delete();
+    lab.delete();
+  }
+}
+
+// Cor da pintura na paleta: entre os grupos com pelo menos 15% dos pixels, o de cor mais forte (croma em Lab). Vidro,
+// pneu e sombra são escuros e sem cor; em carro branco, preto ou prata nenhum grupo tem cor, e fica o maior.
+export function paintColor(palette) {
+  const chroma = ({ lab }) => Math.hypot(lab[1] - 128, lab[2] - 128); // Lab de 8 bits: a e b vêm somados de 128
+  const colored = palette.filter((c) => c.share >= 0.15 && chroma(c) >= 15);
+  if (!colored.length) return palette[0]?.rgb ?? null;
+  return colored.reduce((a, b) => (chroma(b) > chroma(a) ? b : a)).rgb;
 }
