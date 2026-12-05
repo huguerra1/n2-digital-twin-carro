@@ -47,9 +47,10 @@ export const params = {
   photosPerSecond: 6,
   compare: false,
   compareOpacity: 0.6,
+  datasetBoxes: true,
 };
 
-export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, onRebuild, onTexture, rimLight, onBuild360, onRemesh360, onCompare }) {
+export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, onRebuild, onTexture, rimLight, onBuild360, onRemesh360, onCompare, onExport }) {
   const gui = new GUI({ title: 'Gêmeo digital · parâmetros' });
 
   const fonte = gui.addFolder('Fonte');
@@ -85,11 +86,13 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
   cg.add(params, 'wheelSpeed', -10, 10, 0.5).name('Velocidade das rodas');
   cg.add(params, 'wireframe').name('Wireframe');
   cg.addColor(params, 'rimColor').name('Luz de recorte').onChange((v) => rimLight.color.set(v));
+  cg.add({ exportar: onExport }, 'exportar').name('Baixar modelo GLB');
 
   const m360 = gui.addFolder('360° · fotos em volta do carro');
   const car360 = m360.add(params, 'car360', { 'Tata Nano (amarelo)': 'seq06' }).name('Carro (fotos EPFL)');
   m360.add(params, 'model360', { 'Molde ajustado às fotos': 'molde', 'Escultura por silhuetas': 'escultura' }).name('Gêmeo 3D');
   m360.add({ gerar: onBuild360 }, 'gerar').name('▶ Gerar gêmeo 360°');
+  m360.add(params, 'datasetBoxes').name('Usar caixas anotadas');
   m360.add(params, 'morph360', 1, 15, 2).name('Kernel morfologia (360°)');
   m360.add(params, 'convexTop', 0, 0.9, 0.05).name('Envoltória no topo (fração)');
   m360.add(params, 'tolerance', 0, 5, 1).name('Vistas que podem discordar');

@@ -4,7 +4,7 @@ name: Publicar no GitHub Pages
 
 on:
   push:
-    branches: ['main']
+    branches: ['main', 'melhorias/reconstrucao-carros']
   workflow_dispatch:
 
 permissions:

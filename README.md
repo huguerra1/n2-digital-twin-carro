@@ -5,6 +5,20 @@ Atividade de laboratório (N2) de **Processamento Digital de Imagens** e **Compu
 Fotos de um carro viram um gêmeo digital 3D, tudo no navegador: o TensorFlow.js acha o carro, o OpenCV.js recorta e
 mede, e o Three.js monta e renderiza o modelo em tempo real.
 
+## Versão de avaliação da reconstrução
+
+O modo foto utiliza um molde com seções arredondadas ajustado ao contorno e às rodas detectadas. A fotografia é aplicada
+às laterais, enquanto a frente, a traseira e o teto são aproximados a partir desse molde. Os valores em metros dependem
+do comprimento e da proporção de largura configurados na interface.
+
+No modo 360°, o molde é ajustado às 24 silhuetas. A opção **Usar caixas anotadas** utiliza as caixas do dataset EPFL para
+inicializar a segmentação. Também é possível escolher a detecção automática e comparar o modelo com as fotografias.
+O botão **Baixar modelo GLB** exporta o modelo atual. No 360°, a exportação usa pintura sólida, enquanto a projeção das
+fotografias permanece disponível no visualizador.
+
+O modo 360° ainda utiliza as sequências EPFL incluídas no projeto, com imagens de 376 × 250 pixels. A reconstrução por
+fotogrametria, a importação de sequências próprias e a validação com fotos em duas alturas precisam de uma etapa posterior.
+
 - **Aplicação publicada:** https://huguerra1.github.io/n2-digital-twin-carro/
 - **Repositório:** https://github.com/huguerra1/n2-digital-twin-carro
 

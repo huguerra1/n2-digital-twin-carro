@@ -8,6 +8,8 @@ import { CarTwin } from './scene/objects.js';
 import { Twin360 } from './scene/twin360.js';
 import { Mode360 } from './mode360.js';
 import { params, createUI } from './ui.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import * as THREE from 'three';
 
 const SAMPLES = {
   'Toyota Yaris (branco)': 'yaris-branco.jpg',
@@ -51,6 +53,34 @@ const ui = createUI({
   onAnalyze: () => (state.dirty = true),
   onRebuild: () => state.plan && rebuild(),
   onTexture: () => applyTexture(),
+  onExport: async () => {
+    const current = state.mode === '360' ? twin360 : twin;
+    if (state.mode === '360' ? !mode360.ready : !state.plan) {
+      statusEl.textContent = 'Gere o modelo antes de exportar.';
+      return;
+    }
+    try {
+      const clone = current.group.clone(true);
+      clone.rotation.set(0, 0, 0);
+      clone.scale.set(1, 1, 1);
+      let material;
+      if (state.mode === '360') {
+        material = new THREE.MeshStandardMaterial({ color: current.uniforms.uFallback.value.clone(), roughness: 0.4, metalness: 0.3 });
+        clone.children[0].material = material;
+      }
+      const data = await new GLTFExporter().parseAsync(clone, { binary: true });
+      material?.dispose();
+      const url = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `gemeo-${state.mode}.glb`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      statusEl.textContent = 'Modelo GLB exportado.';
+    } catch (err) {
+      statusEl.textContent = `Erro ao exportar: ${err.message ?? err}`;
+    }
+  },
   onBuild360: () => {
     if (!state.ready) return;
     setMode('360');
@@ -209,7 +239,7 @@ function updateHud(plan) {
     ['Rodas', plan ? plan.wheels.map((w) => w.source).join(' + ') : '–'],
   ];
   if (d) {
-    rows.push(['Medidas', `${d.length.toFixed(2)} × ${d.width.toFixed(2)} × ${d.height.toFixed(2)} m`]);
+    rows.push(['Medidas estimadas', `${d.length.toFixed(2)} × ${d.width.toFixed(2)} × ${d.height.toFixed(2)} m`]);
     rows.push(['Entre-eixos', `${d.wheelbase.toFixed(2)} m · roda ⌀ ${d.wheelDiameter.toFixed(2)} m`]);
   }
   $('info').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');

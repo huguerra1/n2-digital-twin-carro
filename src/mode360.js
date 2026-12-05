@@ -137,19 +137,21 @@ export class Mode360 {
         stats.tf += performance.now() - t;
         if (v.det) stats.detected++;
         // Caixa 4% maior: o GrabCut trata o lado de fora como fundo, e um retrovisor cortado some do 3D inteiro.
-        v.bbox = grow(v.det?.bbox ?? v.datasetBox, 0.04);
+        v.referenceBox = this.params.datasetBoxes ? v.datasetBox : (v.det?.bbox ?? v.datasetBox);
+        v.bbox = grow(v.referenceBox, 0.04);
         const imageData = ctx.getImageData(0, 0, W, H);
         t = performance.now();
         // O 360° tem kernel próprio: com o do modo foto (9), a faixa fina de teto das fotos de frente e de trás some.
         const params = { ...pick(this.params, SEG_KEYS), morphSize: this.params.morph360 };
         const r = await this.worker.call('mask', { index: i, imageData, bbox: v.bbox, params }, [imageData.data.buffer]);
+        if (!r.mask.some((pixel) => pixel !== 0)) throw new Error(`máscara vazia na vista ${i + 1}; ajuste a segmentação`);
         stats.gc += performance.now() - t;
         v.mask = r.mask;
         v.polygon = r.polygon;
         this.#maskIntoAtlas(i, r.mask);
         this.current = i;
         this.#drawView(i, v.det);
-        this.onStatus(`Vista ${i + 1}/${this.views.length} (${v.angle.toFixed(0)}°): ${v.det ? `${v.det.label} ${(v.det.score * 100).toFixed(0)}%` : 'sem detecção, caixa do dataset'}`);
+        this.onStatus(`Vista ${i + 1}/${this.views.length} (${v.angle.toFixed(0)}°): ${this.params.datasetBoxes ? 'caixa do dataset' : v.det ? `${v.det.label} ${(v.det.score * 100).toFixed(0)}%` : 'sem detecção, caixa do dataset'}`);
       }
       const { paint } = await this.worker.call('paint', { k: this.params.kClusters });
       this.twin.setPaint(paint ?? [128, 128, 128]);
@@ -185,7 +187,7 @@ export class Mode360 {
     const result = await this.worker.call('build', {
       angles: this.views.map((v) => v.angle),
       // Caixa sem a margem do GrabCut: a base dela marca onde os pneus tocam o chão.
-      boxes: this.views.map((v) => v.det?.bbox ?? v.datasetBox),
+      boxes: this.views.map((v) => v.referenceBox),
       img: { width, height },
       focalPx,
       dir,
