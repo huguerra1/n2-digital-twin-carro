@@ -2,6 +2,7 @@
 // a câmera e ajusta um molde de carro às silhuetas (ou esculpe o volume) → a cena mostra o gêmeo pintado com as fotos.
 import * as THREE from 'three';
 import { detectCar } from './vision/model.js';
+import { loadDeepLab, vehiclePrior } from './vision/segment-model.js';
 
 const GRID = { cols: 6, rows: 4 };
 const FEATHER = 3; // px: o alfa da máscara no atlas sobe de 0 a 1 nesta faixa a partir da borda
@@ -168,10 +169,16 @@ export class Mode360 {
         v.referenceBox = this.params.datasetBoxes ? v.datasetBox : (v.det?.bbox ?? v.datasetBox);
         v.bbox = grow(v.referenceBox, 0.04);
         const imageData = ctx.getImageData(0, 0, W, H);
+        let prior;
+        if (this.params.segPrior === 'deeplab') {
+          await loadDeepLab();
+          prior = vehiclePrior(this.work);
+        }
         t = performance.now();
         // O 360° tem kernel próprio: com o do modo foto (9), a faixa fina de teto das fotos de frente e de trás some.
         const params = { ...pick(this.params, SEG_KEYS), morphSize: this.params.morph360 };
-        const r = await this.worker.call('mask', { index: i, imageData, bbox: v.bbox, params }, [imageData.data.buffer]);
+        const transfer = prior ? [imageData.data.buffer, prior.buffer] : [imageData.data.buffer];
+        const r = await this.worker.call('mask', { index: i, imageData, bbox: v.bbox, params, prior }, transfer);
         if (!r.mask.some((pixel) => pixel !== 0)) throw new Error(`máscara vazia na vista ${i + 1}; ajuste a segmentação`);
         stats.gc += performance.now() - t;
         v.mask = r.mask;

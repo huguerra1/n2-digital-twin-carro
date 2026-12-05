@@ -4,6 +4,7 @@ import { Capture } from './capture.js';
 import { loadOpenCV, analyzeCar } from './vision/opencv.js';
 import { groundWheels } from './vision/sideprofile.js';
 import { loadModel, detectCar, tensorCount } from './vision/model.js';
+import { loadDeepLab, vehiclePrior } from './vision/segment-model.js';
 import { createScene } from './scene/scene.js';
 import { CarTwin } from './scene/objects.js';
 import { Twin360 } from './scene/twin360.js';
@@ -187,7 +188,14 @@ async function analyze() {
     state.tfMs = performance.now() - t0;
     // Sem detecção, usa quase o quadro inteiro como palpite inicial do GrabCut.
     const bbox = state.detection?.bbox ?? [work.width * 0.05, work.height * 0.05, work.width * 0.9, work.height * 0.9];
-    const plan = analyzeCar(work, bbox, params, out);
+    let prior;
+    if (params.segPrior === 'deeplab') {
+      statusEl.textContent = 'Segmentando com o DeepLab…';
+      await loadDeepLab();
+      prior = vehiclePrior(work);
+    }
+    const plan = analyzeCar(work, bbox, params, out, prior);
+    if (prior && !capture.live) statusEl.textContent = 'Foto analisada (GrabCut iniciado pelo DeepLab).';
     if (plan) plan.wheels = groundWheels(plan.polygon, plan.rect, plan.wheels);
     if (plan) {
       state.plan = { ...plan, scale, bbox };

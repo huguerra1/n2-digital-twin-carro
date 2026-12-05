@@ -12,6 +12,7 @@ export const params = {
   blurSize: 7,
   sigmaColor: 60,
   bboxMargin: 0.08,
+  segPrior: 'nenhum', // 'deeplab': máscara inicial do GrabCut pela segmentação semântica (TF.js)
   gcIterations: 3,
   gcMaxWidth: 240,
   morphSize: 9,
@@ -93,6 +94,7 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
   pdi.add(params, 'blurSize', 3, 15, 2).name('Tamanho do filtro').onFinishChange(onAnalyze);
   pdi.add(params, 'sigmaColor', 10, 150, 5).name('Sigma cor (bilateral)').onFinishChange(onAnalyze);
   pdi.add(params, 'bboxMargin', 0, 0.3, 0.01).name('Margem da caixa').onFinishChange(onAnalyze);
+  pdi.add(params, 'segPrior', { 'Só a caixa (COCO-SSD)': 'nenhum', 'Caixa + DeepLab (TF.js)': 'deeplab' }).name('Início do GrabCut').onChange(onAnalyze);
   pdi.add(params, 'gcIterations', 1, 8, 1).name('Iterações GrabCut').onFinishChange(onAnalyze);
   pdi.add(params, 'gcMaxWidth', 120, 480, 20).name('Largura GrabCut (px)').onFinishChange(onAnalyze);
   pdi.add(params, 'morphSize', 1, 25, 2).name('Kernel morfologia').onFinishChange(onAnalyze);

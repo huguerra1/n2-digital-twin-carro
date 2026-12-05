@@ -47,7 +47,10 @@ function pickWheels(data, band, rect) {
 
 // Passos 1 a 3, comuns aos dois modos: suavização, GrabCut iniciado pela caixa da IA e morfologia.
 // `keep` registra cada Mat criado para o chamador liberar no fim.
-function segment(src, bbox, p, keep) {
+// prior (opcional): máscara 0/1 do DeepLab. Com ela, o GrabCut começa de rótulos em vez de só da caixa: fora da caixa é
+// fundo certo, o miolo do que a rede marcou é carro certo, o resto dela é provável carro e o resto da caixa, provável
+// fundo.
+function segment(src, bbox, p, keep, prior) {
   const W = src.cols;
   const H = src.rows;
   const rgb = keep(new cv.Mat());
@@ -74,7 +77,13 @@ function segment(src, bbox, p, keep) {
   const gcMask = keep(new cv.Mat());
   const bgd = keep(new cv.Mat());
   const fgd = keep(new cv.Mat());
-  cv.grabCut(small, gcMask, inner, bgd, fgd, p.gcIterations, cv.GC_INIT_WITH_RECT);
+  const labels = prior ? priorLabels(prior, W, H, roi, small, inner, keep) : null;
+  if (labels) {
+    labels.copyTo(gcMask);
+    cv.grabCut(small, gcMask, inner, bgd, fgd, p.gcIterations, cv.GC_INIT_WITH_MASK);
+  } else {
+    cv.grabCut(small, gcMask, inner, bgd, fgd, p.gcIterations, cv.GC_INIT_WITH_RECT);
+  }
   const fgSmall = keep(new cv.Mat(gcMask.rows, gcMask.cols, cv.CV_8UC1));
   const gd = gcMask.data;
   const fd = fgSmall.data;
@@ -93,9 +102,45 @@ function segment(src, bbox, p, keep) {
   return { smooth, mask };
 }
 
+// Rótulos iniciais do GrabCut a partir do prior, já no ROI reduzido; null se a rede não viu carro dentro da caixa.
+function priorLabels(prior, W, H, roi, small, inner, keep) {
+  const full = keep(new cv.Mat(H, W, cv.CV_8UC1));
+  for (let i = 0; i < prior.length; i++) full.data[i] = prior[i] ? 255 : 0;
+  const resized = keep(new cv.Mat());
+  cv.resize(keep(full.roi(roi)), resized, new cv.Size(small.cols, small.rows), 0, 0, cv.INTER_NEAREST);
+  // Só o maior pedaço conectado dentro da caixa: a rede também marca os carros estacionados ao fundo.
+  const comp = keep(new cv.Mat());
+  const stats = keep(new cv.Mat());
+  const cents = keep(new cv.Mat());
+  const n = cv.connectedComponentsWithStats(resized, comp, stats, cents, 8, cv.CV_32S);
+  const inside = new Array(n).fill(0);
+  for (let y = inner.y; y < inner.y + inner.height; y++) {
+    for (let x = inner.x; x < inner.x + inner.width; x++) inside[comp.data32S[y * small.cols + x]]++;
+  }
+  let main = 0;
+  for (let c = 1; c < n; c++) if (inside[c] > (main ? inside[main] : 0)) main = c;
+  for (let i = 0; i < resized.data.length; i++) resized.data[i] = main && comp.data32S[i] === main ? 255 : 0;
+  const r = Math.max(1, Math.round(0.04 * Math.min(inner.width, inner.height)));
+  const core = keep(new cv.Mat());
+  cv.erode(resized, core, keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(2 * r + 1, 2 * r + 1))));
+  const labels = keep(new cv.Mat(small.rows, small.cols, cv.CV_8UC1));
+  let car = 0;
+  for (let y = 0; y < small.rows; y++) {
+    for (let x = 0; x < small.cols; x++) {
+      const i = y * small.cols + x;
+      const inBox = x >= inner.x && x < inner.x + inner.width && y >= inner.y && y < inner.y + inner.height;
+      let l = cv.GC_BGD;
+      if (inBox) l = core.data[i] ? cv.GC_FGD : resized.data[i] ? cv.GC_PR_FGD : cv.GC_PR_BGD;
+      if (inBox && resized.data[i]) car++;
+      labels.data[i] = l;
+    }
+  }
+  return car > 0.1 * inner.width * inner.height ? labels : null;
+}
+
 // Recebe o quadro (canvas), a caixa do carro vinda da IA e os parâmetros da interface.
 // Desenha a máscara e as bordas nos canvases de `out` e devolve a geometria e a cor extraídas.
-export function analyzeCar(canvas, bbox, p, out) {
+export function analyzeCar(canvas, bbox, p, out, prior) {
   const t0 = performance.now();
   const mats = [];
   const keep = (m) => (mats.push(m), m);
@@ -103,7 +148,7 @@ export function analyzeCar(canvas, bbox, p, out) {
     const src = keep(cv.imread(canvas));
     const W = src.cols;
     const H = src.rows;
-    const { smooth, mask } = segment(src, bbox, p, keep);
+    const { smooth, mask } = segment(src, bbox, p, keep, prior);
 
     // 4) Contorno externo do maior objeto, simplificado, e momentos (centróide).
     const contours = keep(new cv.MatVector());
@@ -178,13 +223,13 @@ export function analyzeCar(canvas, bbox, p, out) {
 // Máscara do carro para o modo 360°. Depois do GrabCut, fica só o maior objeto (preenchido) e, na parte de cima do
 // carro, a envoltória convexa: vidro escuro costuma sair como fundo e abriria um buraco no teto da escultura.
 // Devolve a máscara (0/255, um byte por pixel) e o contorno simplificado para desenhar por cima da foto.
-export function carMask(imageData, bbox, p) {
+export function carMask(imageData, bbox, p, prior) {
   const t0 = performance.now();
   const mats = [];
   const keep = (m) => (mats.push(m), m);
   try {
     const src = keep(cv.matFromImageData(imageData));
-    const { mask } = segment(src, bbox, p, keep);
+    const { mask } = segment(src, bbox, p, keep, prior);
     return { ...finishMask(mask, p, keep), ms: performance.now() - t0 };
   } finally {
     for (const mat of mats) mat.delete();

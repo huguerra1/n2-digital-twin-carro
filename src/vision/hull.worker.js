@@ -23,9 +23,9 @@ const handlers = {
     return {};
   },
 
-  mask({ index, imageData, bbox, params }) {
+  mask({ index, imageData, bbox, params, prior }) {
     if (index === 0) seedRandom(); // cada geração começa da mesma semente: mesmas fotos, mesmo gêmeo
-    const { mask, polygon, ms } = carMask(imageData, bbox, params);
+    const { mask, polygon, ms } = carMask(imageData, bbox, params, prior);
     images[index] = imageData;
     masks[index] = mask;
     polygons[index] = polygon;

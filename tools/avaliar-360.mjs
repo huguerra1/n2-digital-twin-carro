@@ -2,7 +2,8 @@
 // projeto e compara o gêmeo com as fotos e com as medidas de fábrica (`real` em vistas.json). Duas sobreposições:
 // - IoU: silhueta do molde × máscara do GrabCut (o que o ajuste otimiza; máscara ruim puxa para baixo);
 // - caixa: retângulo do molde projetado × caixa anotada à mão no dataset EPFL (não depende do GrabCut).
-// Uso: npm run avaliar [-- seq06 seq02 ...] [--voltas N] [--json caminho.json]
+// Uso: npm run avaliar [-- seq06 seq02 ...] [--voltas N] [--deeplab] [--json caminho.json]
+// --deeplab: primeira máscara com o prior do DeepLab (no Node roda em CPU: uns 8 s por foto).
 // Grava em docs/avaliacao/ uma folha por sequência: foto escurecida, borda da máscara (ciano) e do molde (magenta).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import { loadOpenCV, carMask, refineMask, seedRandom } from '../src/vision/openc
 import { maskBox } from '../src/vision/hull.js';
 import { moldDims } from '../src/vision/carmodel.js';
 import { buildMold360, moldSilhouettes } from '../src/vision/reconstruct360.js';
+import { loadDeepLab, vehiclePrior } from '../src/vision/segment-model.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'public/assets/360');
@@ -23,6 +25,8 @@ const jsonAt = args.indexOf('--json');
 const jsonPath = jsonAt >= 0 ? args.splice(jsonAt, 2)[1] : null;
 const roundsAt = args.indexOf('--voltas');
 const rounds = roundsAt >= 0 ? Number(args.splice(roundsAt, 2)[1]) : defaults.refine360;
+const deeplabAt = args.indexOf('--deeplab');
+const useDeepLab = deeplabAt >= 0 && args.splice(deeplabAt, 1).length > 0;
 const ids = args.length ? args : JSON.parse(fs.readFileSync(path.join(DATA, 'index.json'), 'utf8')).map((c) => c.id);
 
 const grow = ([x, y, w, h], f) => [x - w * f, y - h * f, w * (1 + 2 * f), h * (1 + 2 * f)];
@@ -60,7 +64,8 @@ async function evaluate(id) {
   seedRandom(); // como o worker a cada sequência: o resultado não depende da ordem
   const t = performance.now();
   const imageData = photos.map((ph) => ({ data: new Uint8ClampedArray(ph.data.buffer), width: W, height: H }));
-  const first = imageData.map((im, i) => carMask(im, grow(boxes[i], 0.04), seg).mask);
+  if (useDeepLab) await loadDeepLab();
+  const first = imageData.map((im, i) => carMask(im, grow(boxes[i], 0.04), seg, useDeepLab ? vehiclePrior(im, 376) : undefined).mask);
   const tMask = performance.now() - t;
   const r = buildMold360({
     angles,

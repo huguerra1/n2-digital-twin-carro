@@ -7,12 +7,18 @@ mede, e o Three.js monta e renderiza o modelo em tempo real.
 
 ## Versão de avaliação da reconstrução
 
-O modo foto utiliza um molde com seções arredondadas ajustado ao contorno e às rodas detectadas. A fotografia é aplicada
-às laterais, enquanto a frente, a traseira e o teto são aproximados a partir desse molde. Os valores em metros dependem
-do comprimento e da proporção de largura configurados na interface.
+O modo foto utiliza um molde com seções arredondadas cujo perfil lateral sai do contorno medido da foto (topo e base em
+64 colunas). O app detecta de que lado está a frente do carro, mede as quinas do perfil (base do para-brisa, teto, vidro
+traseiro) e confere as rodas do Hough com o ponto onde o pneu toca o chão. A fotografia, recortada pela máscara, é
+aplicada às laterais; frente, traseira e teto recebem a cor da pintura. Os valores em metros dependem do comprimento e
+da proporção de largura configurados na interface.
 
-No modo 360°, o molde é ajustado às 24 silhuetas. A opção **Usar caixas anotadas** utiliza as caixas do dataset EPFL para
+No modo 360°, o molde (com retrovisores e caixas de roda) é ajustado às 24 silhuetas. Depois do primeiro ajuste, a
+silhueta do molde em cada foto guia uma segunda passada do GrabCut, a câmera é recalibrada e o molde reajustado (2 voltas
+por padrão). O gêmeo é pintado com as próprias fotos: cada ponto usa as duas fotos que o veem mais de frente, com teste
+de visibilidade por um atlas de profundidade. A opção **Usar caixas anotadas** utiliza as caixas do dataset EPFL para
 inicializar a segmentação. Também é possível escolher a detecção automática e comparar o modelo com as fotografias.
+Em **Ajustes avançados → PDI**, o GrabCut pode começar de uma máscara do DeepLab (TF.js) em vez de só da caixa.
 O botão **Baixar modelo GLB** exporta o modelo atual. No 360°, a exportação usa pintura sólida, enquanto a projeção das
 fotografias permanece disponível no visualizador.
 
@@ -157,24 +163,37 @@ src/
   ui.js              controles de inspeção e parâmetros lil-gui
   vision/
     model.js         TensorFlow.js (COCO-SSD)
-    opencv.js        OpenCV.js: segmentação, contorno, Hough, Canny, k-means
+    segment-model.js TensorFlow.js (DeepLab v3, opcional): máscara inicial do GrabCut
+    opencv.js        OpenCV.js: segmentação, GrabCut guiado pelo molde, contorno, Hough, Canny, k-means
     hull.js          calibração e escultura por silhuetas, em JS puro (testado no Node)
-    hull.worker.js   worker: GrabCut de cada foto, calibração, escultura e marching cubes
+    carmodel.js      molde paramétrico de carro: ajuste às silhuetas e malha
+    reconstruct360.js  orquestração do molde 360° (calibração → molde → GrabCut guiado → ...), JS puro
+    sideprofile.js   modo foto: perfil lateral medido, frente do carro e rodas conferidas
+    hull.worker.js   worker: GrabCut de cada foto, calibração, molde ou escultura
   scene/
     scene.js         renderer, câmera, luzes, chão e painel
     objects.js       gêmeo do modo foto
     twin360.js       gêmeo do modo 360° (textura projetiva)
 public/assets/       fotos de exemplo e as 4 sequências 360°
 tools/preparar-360.mjs   prepara as fotos do dataset EPFL (roda uma vez)
-tests/hull.test.mjs      testes com um carro sintético e câmera conhecida
+tools/avaliar-360.mjs    placar do 360° no Node (npm run avaliar)
+tests/                   testes no Node (npm test)
 ```
 
 ## Testes
 
-`npm test` roda dois testes com um "carro" sintético (uma caixa) e câmera conhecida:
+`npm test` roda os testes no Node, com carros sintéticos e câmera conhecida:
 
 - com a câmera certa, a escultura não remove nenhum voxel de dentro do carro;
-- a calibração recupera a câmera só a partir das silhuetas.
+- a calibração recupera a câmera só a partir das silhuetas;
+- o ajuste do molde recupera as medidas; vidro, teto e pneu ficam marcados certo na malha;
+- o GrabCut guiado pelo molde recupera o vidro e tira o reflexo do piso numa foto sintética;
+- o perfil lateral do modo foto acha a frente (também com a foto espelhada) e corrige rodas do Hough.
+
+`npm run avaliar` roda o pipeline 360° inteiro nas 4 sequências e compara o gêmeo com as caixas anotadas à mão no
+dataset e com as medidas de fábrica (campo `real` de cada `vistas.json`). Ele grava folhas de contato em
+`docs/avaliacao/` (ciano: máscara; magenta: molde). Placar atual: caixa 94,3% de sobreposição média e erro médio de 4,0%
+em largura, altura e entre-eixos (antes das melhorias: 92,0% e 4,9%).
 
 ## Publicação
 
