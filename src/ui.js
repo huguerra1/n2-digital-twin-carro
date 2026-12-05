@@ -1,6 +1,5 @@
-// Painel lil-gui com todos os parâmetros e stats.js com o FPS.
+// Controles de inspeção e ajustes avançados de reconstrução.
 import GUI from 'lil-gui';
-import Stats from 'stats.js';
 
 export const params = {
   amostra: 'yaris-branco.jpg',
@@ -25,7 +24,7 @@ export const params = {
   textura: 'foto',
   length: 4.0,
   widthRatio: 0.42,
-  turntable: true,
+  turntable: false,
   turntableSpeed: 0.25,
   wheelSpeed: 3,
   wireframe: false,
@@ -43,20 +42,43 @@ export const params = {
   texture360: 'cor',
   sharpness: 6,
   selfLight: 0.35,
-  play360: true,
+  play360: false,
   photosPerSecond: 6,
   compare: false,
   compareOpacity: 0.6,
   datasetBoxes: true,
 };
 
-export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, onRebuild, onTexture, rimLight, onBuild360, onRemesh360, onCompare, onExport }) {
-  const gui = new GUI({ title: 'Gêmeo digital · parâmetros' });
+export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, onRebuild, onTexture, rimLight, onBuild360, onRemesh360, onCompare, onExport, onMode, onView, onRotate }) {
+  const byId = (id) => document.getElementById(id);
+  const photo = byId('mode-photo');
+  const orbit = byId('mode-orbit');
+  const sample = byId('sample-select');
+  const sequence = byId('sequence-select');
+  const generate = byId('generate-360');
+  const exportButton = byId('export-glb');
+  const rotate = byId('rotate-model');
+  const compare = byId('compare-model');
+  const views = [...document.querySelectorAll('[data-view]')];
 
-  const fonte = gui.addFolder('Fonte');
-  fonte.add(params, 'amostra', samples).name('Foto de exemplo').onChange(onSample);
-  fonte.add({ abrir: onOpenFile }, 'abrir').name('Abrir foto ou vídeo…');
-  fonte.add({ webcam: onWebcam }, 'webcam').name('Usar webcam');
+  sample.replaceChildren(...Object.entries(samples).map(([label, value]) => new Option(label, value)));
+  sample.value = params.amostra;
+  sample.addEventListener('change', () => {
+    params.amostra = sample.value;
+    onSample(sample.value);
+  });
+  sequence.addEventListener('change', () => (params.car360 = sequence.value));
+  photo.addEventListener('click', () => onMode('foto'));
+  orbit.addEventListener('click', () => onMode('360'));
+  byId('open-file').addEventListener('click', onOpenFile);
+  byId('open-webcam').addEventListener('click', onWebcam);
+  generate.addEventListener('click', onBuild360);
+  exportButton.addEventListener('click', onExport);
+  rotate.addEventListener('click', onRotate);
+  compare.addEventListener('click', () => onCompare(!params.compare));
+  for (const button of views) button.addEventListener('click', () => onView(button.dataset.view));
+
+  const gui = new GUI({ container: byId('advanced-controls'), title: 'Parâmetros de reconstrução' });
 
   const ia = gui.addFolder('IA · TensorFlow.js (COCO-SSD)');
   ia.add(params, 'minScore', 0.1, 0.9, 0.05).name('Confiança mínima').onFinishChange(onAnalyze);
@@ -81,17 +103,13 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
   cg.add(params, 'textura', { 'Foto': 'foto', 'Blueprint (Canny)': 'blueprint', 'Máscara': 'mascara' }).name('Textura lateral').onChange(onTexture);
   cg.add(params, 'length', 2.5, 6, 0.1).name('Comprimento real (m)').onFinishChange(onRebuild);
   cg.add(params, 'widthRatio', 0.25, 0.6, 0.01).name('Largura / comprimento').onFinishChange(onRebuild);
-  cg.add(params, 'turntable').name('Girar plataforma');
   cg.add(params, 'turntableSpeed', -1, 1, 0.05).name('Velocidade do giro');
   cg.add(params, 'wheelSpeed', -10, 10, 0.5).name('Velocidade das rodas');
   cg.add(params, 'wireframe').name('Wireframe');
   cg.addColor(params, 'rimColor').name('Luz de recorte').onChange((v) => rimLight.color.set(v));
-  cg.add({ exportar: onExport }, 'exportar').name('Baixar modelo GLB');
 
   const m360 = gui.addFolder('360° · fotos em volta do carro');
-  const car360 = m360.add(params, 'car360', { 'Tata Nano (amarelo)': 'seq06' }).name('Carro (fotos EPFL)');
   m360.add(params, 'model360', { 'Molde ajustado às fotos': 'molde', 'Escultura por silhuetas': 'escultura' }).name('Gêmeo 3D');
-  m360.add({ gerar: onBuild360 }, 'gerar').name('▶ Gerar gêmeo 360°');
   m360.add(params, 'datasetBoxes').name('Usar caixas anotadas');
   m360.add(params, 'morph360', 1, 15, 2).name('Kernel morfologia (360°)');
   m360.add(params, 'convexTop', 0, 0.9, 0.05).name('Envoltória no topo (fração)');
@@ -102,17 +120,32 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
   m360.add(params, 'texture360', { 'Pintura sólida': 'cor', 'Fotos projetadas': 'fotos' }).name('Textura');
   m360.add(params, 'sharpness', 1, 24, 1).name('Nitidez da textura');
   m360.add(params, 'selfLight', 0, 1, 0.05).name('Luz própria da foto');
-  m360.add(params, 'play360').name('Reproduzir a volta');
   m360.add(params, 'photosPerSecond', 1, 24, 1).name('Fotos por segundo');
-  m360.add(params, 'compare').name('Comparar com a foto').onChange(onCompare);
   m360.add(params, 'compareOpacity', 0, 1, 0.05).name('Opacidade do gêmeo');
 
-  const stats = new Stats();
-  stats.showPanel(0);
-  document.body.appendChild(stats.dom);
+  for (const folder of [ia, pdi, cg, m360]) folder.close();
   const setCars = (list) => {
-    car360.options(Object.fromEntries(list.map(({ id, nome }) => [nome, id])));
-    car360.setValue(params.car360);
+    sequence.replaceChildren(...list.map(({ id, nome }) => new Option(nome, id)));
+    if (list.some(({ id }) => id === params.car360)) sequence.value = params.car360;
+    params.car360 = sequence.value;
   };
-  return { gui, stats, setCars };
+  const sync = ({ mode, ready, busy, model }) => {
+    const isPhoto = mode === 'foto';
+    photo.setAttribute('aria-pressed', String(isPhoto));
+    orbit.setAttribute('aria-pressed', String(!isPhoto));
+    photo.disabled = orbit.disabled = busy;
+    byId('photo-controls').hidden = !isPhoto;
+    byId('orbit-controls').hidden = isPhoto;
+    sequence.disabled = generate.disabled = !ready || busy || !sequence.value;
+    exportButton.disabled = !model || busy;
+    compare.hidden = isPhoto;
+    compare.disabled = !model || busy;
+    compare.setAttribute('aria-pressed', String(params.compare));
+    rotate.disabled = !model || busy;
+    rotate.textContent = isPhoto ? 'Girar' : 'Reproduzir fotos';
+    rotate.setAttribute('aria-pressed', String(isPhoto ? params.turntable : params.play360));
+    for (const button of views) button.disabled = busy || !model || params.compare;
+    byId('stage-empty').hidden = isPhoto || model || busy;
+  };
+  return { setCars, sync };
 }

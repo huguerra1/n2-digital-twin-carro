@@ -1,4 +1,4 @@
-// Three.js: renderer, câmera, luzes, chão, controles e o painel que mostra a entrada processada.
+// Cena da bancada de inspeção.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -6,22 +6,20 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export function createScene(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x161b22);
-  scene.fog = new THREE.Fog(0x161b22, 14, 30);
+  scene.background = new THREE.Color(0x18222d);
+  scene.fog = new THREE.Fog(0x18222d, 8, 20);
   // Mapa de ambiente para os reflexos da pintura (clearcoat).
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
 
-  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.set(4.5, 2.4, 6.5);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 0.9, 0);
   controls.enableDamping = true;
@@ -40,33 +38,41 @@ export function createScene(container) {
 
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(10, 64),
-    new THREE.MeshStandardMaterial({ color: 0x2d333b, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0x1d2936, roughness: 0.95 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  const grid = new THREE.GridHelper(14, 28, 0x5a6780, 0x34465d);
+  grid.position.y = 0.008;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.39;
+  scene.add(grid);
 
-  // Painel ao fundo: textura dinâmica (CanvasTexture) com o quadro de entrada e as anotações da análise.
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }));
-  panel.position.set(0, 2.6, -4.5);
-  scene.add(panel);
-
-  function setPanelCanvas(canvas) {
-    panel.material.map?.dispose();
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    panel.material.map = texture;
-    panel.material.needsUpdate = true;
-    const h = 3.2;
-    panel.scale.set((h * canvas.width) / canvas.height, h, 1);
-    return texture;
+  const views = {
+    perspective: [3.9, 2.3, 4.7],
+    side: [0, 1.15, 6.4],
+    front: [6.4, 1.15, 0],
+    top: [0, 7.1, 0.015],
+  };
+  function setView(name, modelLength = 4) {
+    controls.target.set(0, 0.80, 0);
+    camera.position.fromArray(views[name]);
+    camera.position.sub(controls.target).multiplyScalar(Math.max(0.83, modelLength / 4)).add(controls.target);
+    controls.update();
   }
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  function resize() {
+    const width = Math.max(container.clientWidth, 1);
+    const height = Math.max(container.clientHeight, 1);
+    camera.aspect = width / height;
+    if (controls.enabled) camera.fov = Math.max(42, 42 / Math.max(camera.aspect, 0.66));
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+    renderer.setSize(width, height, false);
+  }
 
-  return { renderer, scene, camera, controls, ground, panel, lights: { hemi, sun, rim }, setPanelCanvas };
+  new ResizeObserver(resize).observe(container);
+  resize();
+  setView('perspective');
+  return { renderer, scene, camera, controls, ground, grid, lights: { hemi, sun, rim }, setView, resize };
 }

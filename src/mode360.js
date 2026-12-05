@@ -40,8 +40,8 @@ const SEG_KEYS = ['blur', 'blurSize', 'sigmaColor', 'bboxMargin', 'gcIterations'
 const BUILD_KEYS = ['model360', 'tolerance', 'resolution', 'smoothing', 'calibIterations', 'maxTriangles'];
 
 export class Mode360 {
-  constructor({ view, twin, params, overlay, maskCanvas, onStatus, onPanel }) {
-    Object.assign(this, { view, twin, params, overlay, maskCanvas, onStatus, onPanel });
+  constructor({ view, twin, params, overlay, maskCanvas, onStatus }) {
+    Object.assign(this, { view, twin, params, overlay, maskCanvas, onStatus });
     this.worker = null;
     this.meta = null;
     this.views = [];
@@ -254,7 +254,11 @@ export class Mode360 {
       }
       this.maskCanvas.getContext('2d').putImageData(img, 0, 0);
     }
-    this.onPanel();
+  }
+
+  showCurrent() {
+    const view = this.views[this.current];
+    if (this.ready && view) this.#drawView(this.current, view.liveDet ?? view.det);
   }
 
   // Chamado a cada quadro no modo 360°: reproduz a volta, roda a IA ao vivo na foto da vez e sincroniza o gêmeo.
@@ -295,11 +299,11 @@ export class Mode360 {
 
   // "Comparar com a foto": a câmera da cena vira a câmera calibrada e a foto fica atrás do gêmeo, no plano da imagem.
   setCompare(on) {
-    const { camera, controls, ground, panel } = this.view;
+    const { camera, controls, ground, grid } = this.view;
     if (on && this.ready) {
       this.saved ??= { position: camera.position.clone(), target: controls.target.clone(), fov: camera.fov };
       controls.enabled = false;
-      ground.visible = panel.visible = false;
+      ground.visible = grid.visible = false;
       this.photoPlane.visible = true;
       this.twin.material.transparent = true;
       this.twin.material.needsUpdate = true; // `transparent` muda o programa (define OPAQUE)
@@ -314,7 +318,8 @@ export class Mode360 {
       camera.clearViewOffset();
       camera.updateProjectionMatrix();
       controls.enabled = true;
-      ground.visible = panel.visible = true;
+      ground.visible = grid.visible = true;
+      this.view.resize();
       this.photoPlane.visible = false;
       this.twin.material.transparent = false;
       this.twin.material.needsUpdate = true;

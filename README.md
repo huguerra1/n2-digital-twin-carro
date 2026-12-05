@@ -54,13 +54,10 @@ A webcam só funciona em `localhost` ou HTTPS.
 
 Uso:
 
-1. Espere o painel da esquerda dizer "Pronto" (o OpenCV.js tem ~13 MB).
-2. **Modo foto:** na pasta "Fonte" do painel da direita, troque a foto de exemplo, abra uma foto ou vídeo, ou ligue a
-   webcam.
-3. **Modo 360°:** na pasta "360° · escultura por silhuetas", escolha o carro e clique em "▶ Gerar gêmeo 360°". Quando
-   ficar pronto, ligue "Comparar com a foto".
-4. Todos os parâmetros de PDI, IA e 3D ficam no painel da direita (lil-gui). O FPS aparece no canto superior esquerdo
-   (stats.js).
+1. Espere o visualizador indicar que está pronto.
+2. Em **Foto única**, escolha uma imagem de exemplo, abra uma foto ou vídeo, ou use a webcam.
+3. Em **Reconstrução 360°**, escolha uma sequência e clique em **Gerar gêmeo 360°**. Com o modelo pronto, use **Comparar com a foto**.
+4. Use os atalhos de câmera para inspecionar o veículo. Os parâmetros de PDI, IA e 3D ficam em **Ajustes avançados**.
 
 ## Pipeline
 
@@ -126,8 +123,8 @@ Todas em `src/vision/opencv.js`. Os parâmetros ficam na pasta "PDI · OpenCV.js
 - **Modo foto** (`src/scene/objects.js`): `ExtrudeGeometry` do polígono do OpenCV com chanfro e UV próprio, para a foto
   recortada encaixar no contorno; lataria em `MeshPhysicalMaterial` com verniz na cor do k-means; rodas em
   `CylinderGeometry` com o recorte de cada roda como textura.
-- **Texturas dinâmicas** (`CanvasTexture`): o painel ao fundo mostra a entrada com as anotações e é atualizado a cada
-  quadro em vídeo e webcam; a lateral alterna entre foto, Canny e máscara.
+- **Texturas dinâmicas** (`CanvasTexture`): a lateral alterna entre foto, Canny e máscara. As imagens de referência ficam
+  ao lado da cena e são atualizadas durante a análise de vídeo ou webcam.
 - **Modo 360°** (`src/scene/twin360.js`): a malha do marching cubes chega do worker em etapas, e dá para ver o bloco
   sendo esculpido. Um shader injetado no `MeshStandardMaterial` projeta as 24 fotos na malha. "Comparar com a foto" põe
   a câmera da cena na câmera calibrada, com a foto ao fundo.
@@ -157,7 +154,7 @@ src/
   main.js            inicialização, loop de renderização e modo foto
   capture.js         foto, vídeo e webcam
   mode360.js         modo 360°: fotos → IA → worker → cena
-  ui.js              painel lil-gui e stats.js
+  ui.js              controles de inspeção e parâmetros lil-gui
   vision/
     model.js         TensorFlow.js (COCO-SSD)
     opencv.js        OpenCV.js: segmentação, contorno, Hough, Canny, k-means
@@ -201,7 +198,7 @@ Computer Vision and Pattern Recognition, 2009, Miami. p. 778-785. DOI: 10.1109/C
 - [IZH 21251](https://commons.wikimedia.org/wiki/File:IZH_21251_green_colored_(side_view).jpg): Bum, domínio público.
 
 **Bibliotecas:** Three.js e os addons `OrbitControls`, `RoomEnvironment` e `MarchingCubes` (MIT), OpenCV.js pelo pacote
-`@techstark/opencv-js` (Apache 2.0), TensorFlow.js e COCO-SSD (Apache 2.0), lil-gui (MIT), stats.js (MIT) e Vite
+`@techstark/opencv-js` (Apache 2.0), TensorFlow.js e COCO-SSD (Apache 2.0), lil-gui (MIT) e Vite
 (MIT).
 
 **Uso de IA generativa:** o código e esta documentação foram desenvolvidos com apoio do assistente de programação Kiro

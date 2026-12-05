@@ -4,20 +4,78 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gêmeo digital de carro · PDI + CG</title>
+    <meta name="theme-color" content="#111519" />
+    <title>Gêmeo digital de carro</title>
   </head>
   <body>
-    <div id="app"></div>
-    <aside id="hud">
-      <h1>Gêmeo digital de carro</h1>
-      <p id="status">Carregando OpenCV.js e o modelo de IA…</p>
-      <div class="previews">
-        <figure><canvas id="preview-overlay"></canvas><figcaption>Entrada + detecção (TF.js) + contorno (OpenCV)</figcaption></figure>
-        <figure><canvas id="preview-mask"></canvas><figcaption>Máscara após GrabCut + morfologia</figcaption></figure>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <div class="brand"><span class="brand-mark" aria-hidden="true"></span><h1>Gêmeo digital <span>de carro</span></h1></div>
+        <div class="mode-switch" role="group" aria-label="Modo de reconstrução">
+          <button type="button" id="mode-photo" aria-pressed="true">Foto única</button>
+          <button type="button" id="mode-orbit" aria-pressed="false">Reconstrução 360°</button>
+        </div>
+        <button type="button" id="export-glb" class="export" disabled>Baixar GLB</button>
       </div>
-      <dl id="info"></dl>
-      <div id="palette"></div>
-    </aside>
+    </header>
+    <main class="shell workspace">
+      <div class="setup">
+        <div class="source-controls" id="photo-controls">
+          <label>Foto de exemplo <select id="sample-select"></select></label>
+          <button type="button" id="open-file" class="primary">Abrir foto ou vídeo</button>
+          <button type="button" id="open-webcam" class="quiet">Usar webcam</button>
+        </div>
+        <div class="source-controls" id="orbit-controls" hidden>
+          <label>Sequência de fotos <select id="sequence-select" disabled></select></label>
+          <button type="button" id="generate-360" class="primary" disabled>Gerar gêmeo 360°</button>
+        </div>
+      </div>
+      <div class="inspection">
+        <section class="stage" aria-labelledby="stage-title">
+          <div class="stage-head">
+            <h2 id="stage-title">Modelo 3D</h2>
+            <div id="stats" aria-label="Taxa de quadros"></div>
+          </div>
+          <div class="stage-viewport">
+            <div id="app" aria-label="Cena interativa do veículo"></div>
+            <p id="stage-empty" hidden>Escolha uma sequência e clique em Gerar gêmeo 360°.</p>
+            <div class="stage-controls">
+              <div class="view-switch" role="group" aria-label="Ângulo de inspeção">
+                <button type="button" data-view="perspective">Perspectiva</button>
+                <button type="button" data-view="side">Lateral</button>
+                <button type="button" data-view="front">Frente</button>
+                <button type="button" data-view="top">Teto</button>
+              </div>
+              <button type="button" id="rotate-model" aria-pressed="false">Girar</button>
+              <button type="button" id="compare-model" aria-pressed="false" hidden disabled>Comparar com a foto</button>
+            </div>
+          </div>
+          <p id="status" role="status">Carregando as ferramentas de análise…</p>
+        </section>
+        <aside class="inspection-aside" aria-label="Imagens e medições">
+          <section aria-labelledby="references-title">
+            <h2 id="references-title">Imagem de referência</h2>
+            <div class="previews">
+              <figure><canvas id="preview-overlay"></canvas><figcaption>Foto com contorno</figcaption></figure>
+              <figure><canvas id="preview-mask"></canvas><figcaption>Máscara do veículo</figcaption></figure>
+            </div>
+          </section>
+          <section class="measurements" aria-labelledby="measurements-title">
+            <h2 id="measurements-title">Análise</h2>
+            <dl id="info"></dl>
+            <div id="palette" aria-label="Paleta extraída do veículo"></div>
+            <details class="diagnostics">
+              <summary>Diagnóstico da reconstrução</summary>
+              <dl id="diagnostic-info"></dl>
+            </details>
+          </section>
+        </aside>
+      </div>
+      <details class="settings">
+        <summary>Ajustes avançados</summary>
+        <div id="advanced-controls"></div>
+      </details>
+    </main>
     <input id="file" type="file" accept="image/*,video/*" hidden />
     <script type="module" src="/src/main.js"></script>
   </body>
