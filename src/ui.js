@@ -42,7 +42,7 @@ export const params = {
   smoothing: 2,
   calibIterations: 140,
   maxTriangles: 400000,
-  texture360: 'cor',
+  texture360: 'fotos',
   sharpness: 6,
   selfLight: 0.35,
   play360: false,

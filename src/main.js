@@ -31,6 +31,9 @@ const twin = new CarTwin(view.scene);
 const twin360 = new Twin360(view.scene);
 const state = { mode: 'foto', ready: false, busy: false, dirty: false, lastRun: 0, detection: null, plan: null, tfMs: 0, hudAt: 0 };
 
+// Só em `npm run dev`: acesso pelo console do navegador para depurar (não entra no build).
+if (import.meta.env.DEV) window.__gemeo = { view, twin, twin360, params, state, get mode360() { return mode360; } };
+
 const mode360 = new Mode360({
   view,
   twin: twin360,
@@ -317,7 +320,7 @@ view.renderer.setAnimationLoop((now) => {
   last = now;
   if (state.mode === '360') {
     mode360.tick(now);
-    twin360.update(dt, params);
+    twin360.update(dt, params, view.renderer);
     if (now - state.hudAt > 500) {
       state.hudAt = now;
       updateHud();

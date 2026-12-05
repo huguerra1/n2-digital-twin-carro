@@ -4,6 +4,29 @@ import * as THREE from 'three';
 import { detectCar } from './vision/model.js';
 
 const GRID = { cols: 6, rows: 4 };
+const FEATHER = 3; // px: o alfa da máscara no atlas sobe de 0 a 1 nesta faixa a partir da borda
+
+// Distância (chanfro 3-4, em px) de cada pixel de carro até o fundo mais próximo; 0 fora da máscara.
+function insideDistance(mask, W, H) {
+  const d = new Float32Array(W * H);
+  const big = 1e6;
+  for (let i = 0; i < d.length; i++) d[i] = mask[i] ? big : 0;
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[y * W + x]);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (d[i]) d[i] = Math.min(d[i], at(x - 1, y) + 3, at(x, y - 1) + 3, at(x - 1, y - 1) + 4, at(x + 1, y - 1) + 4);
+    }
+  }
+  for (let y = H - 1; y >= 0; y--) {
+    for (let x = W - 1; x >= 0; x--) {
+      const i = y * W + x;
+      if (d[i]) d[i] = Math.min(d[i], at(x + 1, y) + 3, at(x, y + 1) + 3, at(x + 1, y + 1) + 4, at(x - 1, y + 1) + 4);
+    }
+  }
+  for (let i = 0; i < d.length; i++) d[i] /= 3;
+  return d;
+}
 const base = import.meta.env.BASE_URL;
 
 function createWorker() {
@@ -223,8 +246,15 @@ export class Mode360 {
     const ctx = this.atlas.getContext('2d', { willReadFrequently: true });
     const x = (i % GRID.cols) * W;
     const y = Math.floor(i / GRID.cols) * H;
-    const cell = ctx.getImageData(x, y, W, H);
-    for (let p = 0; p < mask.length; p++) cell.data[p * 4 + 3] = mask[p];
+    // A foto original fica guardada em `image`: o alfa novo não pode multiplicar o anterior (o canvas é pré-multiplicado).
+    const tmp = document.createElement('canvas');
+    tmp.width = W;
+    tmp.height = H;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    tctx.drawImage(this.views[i].image, 0, 0);
+    const cell = tctx.getImageData(0, 0, W, H);
+    const dist = insideDistance(mask, W, H);
+    for (let p = 0; p < mask.length; p++) cell.data[p * 4 + 3] = Math.round(255 * Math.min(1, dist[p] / FEATHER));
     ctx.putImageData(cell, x, y);
   }
 

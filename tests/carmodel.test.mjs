@@ -90,6 +90,7 @@ test('a malha do molde marca para-brisa e janelas como vidro, mas não teto, cap
   assert.equal(at(mid(truth.cowl, truth.roofFront), mid(truth.hood, 1), 0), true, 'para-brisa');
   assert.equal(at(0.5, mid(truth.hood, 1), side), true, 'janela lateral');
   assert.equal(at(mid(truth.roofFront, truth.roofRear), 1, 0), false, 'teto');
+  assert.equal(at(0.6, 0.97, 0.5 * side), false, 'canto arredondado do teto');
   assert.equal(at(truth.cowl / 2, mid(truth.nose, truth.hood), 0), false, 'capô');
   assert.equal(at(0.5, mid(truth.clearance, truth.hood), side), false, 'porta');
 });

@@ -37,6 +37,7 @@ export const SPEC = [
 const KEYS = SPEC.map(([k]) => k);
 const POSE = [0, 1, 2, 3, 4, 5, 6]; // pose e medidas: primeira etapa do ajuste
 const TIRE = 0.12; // largura do pneu, fração da largura do carro
+const ROOF_RAIL = 0.06; // faixa de lataria entre a janela lateral e o teto, fração da altura
 const FIT = { stations: 24, ring: 16, wheelSeg: 12 };
 const MESH = { stations: 96, ring: 48, wheelSeg: 32 };
 
@@ -505,15 +506,19 @@ export function buildMesh(p, scale) {
     normals.set(nor, i * 9 + j * 3);
   }));
   const tire = new Float32Array(tris.length * 3).fill(1, bodyTris * 3);
-  // Vidros: acima da linha de cintura, da base do para-brisa à do vidro traseiro, menos o teto (virado para cima).
+  // Vidros: acima da linha de cintura, da base do para-brisa à do vidro traseiro. Nos trechos inclinados (para-brisa e
+  // vidro traseiro) vai até o topo; sob o teto, só as janelas laterais, até uma faixa abaixo da linha do teto (a calha).
   // Em vez de 0/1, a folga até a borda do vidro (positiva dentro): interpolada entre os vértices, a borda sai lisa no
   // shader, sem os degraus da malha.
   const glass = new Float32Array(tris.length * 3).fill(-1);
+  const top = topProfile(p);
   for (let v = 0; v < bodyTris * 3; v++) {
     const t = 0.5 - positions[3 * v] / (p.length * scale); // 0 na frente, 1 atrás
     const f = positions[3 * v + 1] / (p.height * scale);
-    const notRoof = Math.max(p.roofFront - t, t - p.roofRear, 0.75 - normals[3 * v + 1]);
-    glass[v] = Math.min(f - p.hood - 0.03, t - p.cowl, p.deck - t, notRoof);
+    const belowRoof = top(t) - ROOF_RAIL - f;
+    const sideWindow = Math.min(belowRoof, Math.abs(normals[3 * v + 2]) - 0.35); // virado para o lado, sob a calha
+    const sloped = Math.max(p.roofFront - t, t - p.roofRear); // positivo no para-brisa e no vidro traseiro
+    glass[v] = Math.min(f - p.hood - 0.03, t - p.cowl, p.deck - t, Math.max(sloped, sideWindow));
   }
   return { positions, normals, tire, glass, triangles: tris.length };
 }

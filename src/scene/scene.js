@@ -7,7 +7,7 @@ export function createScene(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // o PCFSoftShadowMap saiu do three.js r18x
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   container.appendChild(renderer.domElement);
 
@@ -32,6 +32,8 @@ export function createScene(container) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
+  sun.shadow.bias = -0.0004; // sem isso o chão, visto de lado, fica listrado (acne de sombra)
+  sun.shadow.normalBias = 0.02;
   const rim = new THREE.PointLight(0x58a6ff, 25, 20);
   rim.position.set(-4, 3, -3);
   scene.add(hemi, sun, rim);
