@@ -33,11 +33,13 @@ export const SPEC = [
   ['axleF', 0.12, 0.26], // eixo dianteiro, fração do comprimento a partir da frente (balanço de carro real)
   ['axleR', 0.12, 0.26], // eixo traseiro, fração do comprimento a partir de trás
   ['skirt', 0, 1], // quanto do vão sob a soleira, entre os eixos, sai como sombra na máscara (1: até o chão)
+  ['mirror', 0, 0.14], // quanto cada retrovisor sai da lateral, fração da largura: sem ele o corpo engorda para cobri-lo
 ];
 const KEYS = SPEC.map(([k]) => k);
 const POSE = [0, 1, 2, 3, 4, 5, 6]; // pose e medidas: primeira etapa do ajuste
 const TIRE = 0.12; // largura do pneu, fração da largura do carro
 const ROOF_RAIL = 0.06; // faixa de lataria entre a janela lateral e o teto, fração da altura
+const ARCH = 1.12; // raio da caixa de roda / raio da roda
 const FIT = { stations: 24, ring: 16, wheelSeg: 12 };
 const MESH = { stations: 96, ring: 48, wheelSeg: 32 };
 
@@ -92,23 +94,39 @@ function pchip(xs, ys) {
 // Perfil lateral: altura do topo (fração da altura) em s = 0 na frente até s = 1 na traseira.
 export const topProfile = (p) => pchip([0, p.cowl, p.roofFront, p.roofRear, p.deck, 1], [p.nose, p.hood, 1, p.roofDrop, p.tail, p.tail]);
 
-// Seções transversais (anéis) da carroceria, da frente para trás, e as rodas, no referencial local.
+// Seções transversais (anéis) da carroceria, da frente para trás, as rodas e os retrovisores, no referencial local.
 // Vista de cima, a carroceria é uma superelipse; cada seção é outra superelipse, que afina acima da linha de cintura.
+// Sobre cada eixo, a base da seção sobe em arco (caixa de roda), para a roda aparecer em vez de atravessar a lataria.
+// p.topFn e p.bottomFn (opcionais, s = 0 na frente → fração da altura) trocam o perfil paramétrico por um perfil medido,
+// como o contorno da foto no modo foto.
 function geometry(p, { stations, ring }) {
   const L = p.length;
   const H = p.height;
   const half = p.width / 2;
-  const yb = p.clearance * H;
   const belt = p.hood * H;
-  const top = topProfile(p);
+  const top = p.topFn ?? topProfile(p);
+  const bottom = p.bottomFn ?? (() => p.clearance);
   const planW = (c) => half * Math.max(0, 1 - Math.abs(c) ** p.plan) ** (1 / p.plan);
   const eTop = 2 / p.round;
   const eBottom = 2 / 10; // embaixo a seção é quase reta: soleira e pneus vão até a largura toda
+  const R = p.wheel * L;
+  const axles = [L / 2 - p.axleF * L, -L / 2 + p.axleR * L];
+  const archR = ARCH * R;
+  const base = (x) => {
+    let y = bottom(0.5 - x / L) * H;
+    for (const xa of axles) {
+      const dx = x - xa;
+      if (Math.abs(dx) < archR) y = Math.max(y, R + Math.sqrt(archR * archR - dx * dx));
+    }
+    return y;
+  };
   const rings = [];
   for (let i = 0; i <= stations; i++) {
     const c = Math.cos((Math.PI * i) / stations); // 1 na frente, −1 atrás: seções mais juntas nas pontas
     const w = planW(c);
-    const yt = Math.max(yb + 0.02 * H, top((1 - c) / 2) * H);
+    const yt0 = top((1 - c) / 2) * H;
+    const yb = Math.min(base((c * L) / 2), yt0 - 0.08 * H); // a caixa de roda não passa do capô
+    const yt = Math.max(yb + 0.02 * H, yt0);
     const ym = (yt + yb) / 2;
     const hh = (yt - yb) / 2;
     const pts = new Float64Array(ring * 3);
@@ -125,13 +143,22 @@ function geometry(p, { stations, ring }) {
     }
     rings.push(pts);
   }
-  const R = p.wheel * L;
   const wheels = [];
-  for (const x of [L / 2 - p.axleF * L, -L / 2 + p.axleR * L]) {
+  for (const x of axles) {
     const zOut = 0.97 * planW((2 * x) / L);
     for (const side of [1, -1]) wheels.push({ x, r: R, z0: side * (zOut - TIRE * p.width), z1: side * zOut });
   }
-  return { rings, wheels };
+  // Retrovisores: caixas na linha de cintura, logo atrás da base do para-brisa.
+  const xm = L / 2 - (p.cowl + 0.05) * L;
+  const zIn = 0.8 * planW((2 * xm) / L);
+  const zOut = planW((2 * xm) / L) + p.mirror * p.width;
+  const mirrors = (p.mirror > 0.002 ? [1, -1] : []).map((side) => {
+    const pts = new Float64Array(24);
+    let k = 0;
+    for (const x of [xm - 0.03 * L, xm + 0.03 * L]) for (const y of [belt, belt + 0.09 * H]) for (const z of [zIn, zOut]) pts.set([x, y, side * z], 3 * k++);
+    return pts;
+  });
+  return { rings, wheels, mirrors };
 }
 
 // Leva pontos do referencial local para o da calibração (pose do molde).
@@ -153,7 +180,7 @@ function poser(p) {
 
 // Pontos do molde no referencial da calibração: os anéis e os dois aros de cada roda.
 export function shape(p, res = FIT) {
-  const { rings, wheels } = geometry(p, res);
+  const { rings, wheels, mirrors } = geometry(p, res);
   const pose = poser(p);
   const n = res.wheelSeg;
   // Sombra sob o carro, entre os eixos: na máscara, o vão da soleira até o chão costuma sair escuro, como carro.
@@ -170,6 +197,7 @@ export function shape(p, res = FIT) {
     return out;
   };
   return {
+    mirrors: mirrors.map(pose),
     rings: rings.map((r) => pose(withSkirt(r))),
     wheels: wheels.map(({ x, r, z0, z1 }) => {
       const pts = new Float64Array(n * 6);
@@ -277,6 +305,7 @@ export function rasterizer(img, maxPoints = 64) {
     draw(sh, P) {
       for (let i = 0; i + 1 < sh.rings.length; i++) fill(hull(project(P, sh.rings[i + 1], project(P, sh.rings[i], 0))));
       for (const w of sh.wheels) fill(hull(project(P, w, 0)));
+      for (const m of sh.mirrors ?? []) fill(hull(project(P, m, 0)));
       return [r0, r1];
     },
     clear() {
@@ -375,7 +404,7 @@ function fitProfile(base, samples, iterations = 300) {
 }
 
 // Carro genérico: ponto de partida do perfil, das rodas e dos arredondamentos.
-const TEMPLATE = { skirt: 0.5, clearance: 0.12, nose: 0.45, hood: 0.55, cowl: 0.27, roofFront: 0.45, roofRear: 0.8, roofDrop: 0.95, deck: 0.9, tail: 0.6, plan: 5, tumble: 0.8, round: 5, wheel: 0.075, axleF: 0.17, axleR: 0.17 };
+const TEMPLATE = { mirror: 0.05, skirt: 0.5, clearance: 0.12, nose: 0.45, hood: 0.55, cowl: 0.27, roofFront: 0.45, roofRear: 0.8, roofDrop: 0.95, deck: 0.9, tail: 0.6, plan: 5, tumble: 0.8, round: 5, wheel: 0.075, axleF: 0.17, axleR: 0.17 };
 
 // Ajusta o molde às máscaras. views: matrizes 3×4 das vistas calibradas; init: palpite (initFromHull).
 // boxes: caixa do carro em cada foto [x, y, w, h], vinda da IA. O GrabCut às vezes corta os pneus escuros, então a
@@ -447,7 +476,7 @@ export function fitCar({ views, masks, boxes, img, init: hull, start, tolerance 
 // para o shader: `tire` (1 nas rodas: cor de pneu onde a máscara não cobre a roda) e `glass` (positivo nos vidros,
 // pintados de preto: nas fotos eles só mostram reflexo do salão).
 export function buildMesh(p, scale) {
-  const { rings, wheels } = geometry(p, MESH);
+  const { rings, wheels, mirrors } = geometry(p, MESH);
   const tris = [];
   const ns = rings.length;
   const nr = MESH.ring;
@@ -481,6 +510,18 @@ export function buildMesh(p, scale) {
     for (const t of tri) tris.push(t.map(([i, k]) => [P(i, k), N(i, k)]));
   }
   const bodyTris = tris.length;
+  // Retrovisores: caixas com normais planas (6 faces, 2 triângulos cada).
+  const FACES = [[0, 1, 3, 2, [-1, 0, 0]], [4, 6, 7, 5, [1, 0, 0]], [0, 4, 5, 1, [0, -1, 0]], [2, 3, 7, 6, [0, 1, 0]], [0, 2, 6, 4, [0, 0, -1]], [1, 5, 7, 3, [0, 0, 1]]];
+  for (const box of mirrors) {
+    const side = Math.sign(box[2]);
+    const at = (j) => [box[3 * j] * scale, box[3 * j + 1] * scale, box[3 * j + 2] * scale];
+    for (const [a, b, c, d, n0] of FACES) {
+      const n = [n0[0], n0[1], n0[2] * side];
+      const quad = side > 0 ? [[a, b, c], [a, c, d]] : [[a, c, b], [a, d, c]];
+      for (const t of quad) tris.push(t.map((j) => [at(j), n]));
+    }
+  }
+  const mirrorEnd = tris.length;
   // Rodas: cilindros com eixo em z, encostados no chão.
   const n = MESH.wheelSeg;
   for (const { x, r, z0, z1 } of wheels) {
@@ -505,13 +546,13 @@ export function buildMesh(p, scale) {
     positions.set(pos, i * 9 + j * 3);
     normals.set(nor, i * 9 + j * 3);
   }));
-  const tire = new Float32Array(tris.length * 3).fill(1, bodyTris * 3);
+  const tire = new Float32Array(tris.length * 3).fill(1, mirrorEnd * 3);
   // Vidros: acima da linha de cintura, da base do para-brisa à do vidro traseiro. Nos trechos inclinados (para-brisa e
   // vidro traseiro) vai até o topo; sob o teto, só as janelas laterais, até uma faixa abaixo da linha do teto (a calha).
   // Em vez de 0/1, a folga até a borda do vidro (positiva dentro): interpolada entre os vértices, a borda sai lisa no
   // shader, sem os degraus da malha.
   const glass = new Float32Array(tris.length * 3).fill(-1);
-  const top = topProfile(p);
+  const top = p.topFn ?? topProfile(p);
   for (let v = 0; v < bodyTris * 3; v++) {
     const t = 0.5 - positions[3 * v] / (p.length * scale); // 0 na frente, 1 atrás
     const f = positions[3 * v + 1] / (p.height * scale);

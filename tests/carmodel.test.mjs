@@ -12,7 +12,7 @@ const views = Array.from({ length: 24 }, (_, i) => viewMatrix(i * 15, cal, img))
 const truth = decode(encode({
   x0: 0.02, z0: -0.01, yaw: 0.05, yg: 0, length: 0.8, width: 0.38, roof: 0.36, clearance: 0.15, nose: 0.5, hood: 0.6,
   cowl: 0.12, roofFront: 0.5, roofRear: 0.88, roofDrop: 0.95, deck: 0.95, tail: 0.65, plan: 6, tumble: 0.82, round: 4,
-  wheel: 0.075, axleF: 0.17, axleR: 0.17, skirt: 0,
+  wheel: 0.075, axleF: 0.17, axleR: 0.17, skirt: 0, mirror: 0.06,
 }));
 
 const rast = rasterizer(img, 64);

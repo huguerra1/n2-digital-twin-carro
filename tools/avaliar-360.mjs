@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import jpeg from 'jpeg-js';
 import { params as defaults } from '../src/ui.js';
-import { loadOpenCV, carMask, refineMask } from '../src/vision/opencv.js';
+import { loadOpenCV, carMask, refineMask, seedRandom } from '../src/vision/opencv.js';
 import { maskBox } from '../src/vision/hull.js';
 import { moldDims } from '../src/vision/carmodel.js';
 import { buildMold360, moldSilhouettes } from '../src/vision/reconstruct360.js';
@@ -57,6 +57,7 @@ async function evaluate(id) {
   const angles = meta.vistas.map((v) => v.angulo);
   const boxes = meta.vistas.map((v) => v.caixa); // o app usa as caixas anotadas por padrão (datasetBoxes)
 
+  seedRandom(); // como o worker a cada sequência: o resultado não depende da ordem
   const t = performance.now();
   const imageData = photos.map((ph) => ({ data: new Uint8ClampedArray(ph.data.buffer), width: W, height: H }));
   const first = imageData.map((im, i) => carMask(im, grow(boxes[i], 0.04), seg).mask);

@@ -1,6 +1,7 @@
 // O gêmeo digital: carroceria extrudada do contorno do OpenCV, rodas nas posições do Hough e cor do k-means.
 import * as THREE from 'three';
 import { buildMesh, decode, encode } from '../vision/carmodel.js';
+import { sideProfile } from '../vision/sideprofile.js';
 
 const TIRE_WIDTH = 0.24;
 
@@ -22,13 +23,17 @@ export class CarTwin {
     this.glass = new THREE.MeshPhysicalMaterial({ color: 0x111923, roughness: 0.18, metalness: 0.15, clearcoat: 1 });
     this.body = new THREE.Mesh(new THREE.BufferGeometry(), [this.side, this.paint, this.glass]);
     this.body.castShadow = true;
-    this.group.add(this.body);
+    this.car = new THREE.Group(); // gira 180° quando a frente do carro está à esquerda na foto
+    this.car.add(this.body);
+    this.group.add(this.car);
     this.wheels = [];
     this.growth = 1;
     this.dims = null;
   }
 
   // plan: polígono, retângulo e rodas em pixels (saída do OpenCV); wheelImages: recorte da foto de cada roda.
+  // O perfil lateral do molde sai do contorno medido (src/vision/sideprofile.js), com a frente do lado certo: o molde é
+  // montado com a frente em +x e, se na foto ela está à esquerda, o carro gira 180° para a cena mostrar o mesmo lado.
   build(plan, wheelImages, p) {
     const { polygon, rect } = plan;
     if (polygon.length < 3) return;
@@ -36,77 +41,69 @@ export class CarTwin {
     const s = L / rect.width; // metros por pixel, assumindo o comprimento informado na interface
     const Hm = rect.height * s;
     const bottom = rect.y + rect.height;
-    const width = L * p.widthRatio;
-    const toX = (px) => (px - rect.x) * s - L / 2;
     const toY = (py) => (bottom - py) * s;
-    const top = (fraction) => {
-      const x = rect.x + rect.width * fraction;
-      const intersections = [];
-      for (let i = 0; i < polygon.length; i++) {
-        const a = polygon[i];
-        const b = polygon[(i + 1) % polygon.length];
-        if ((a[0] <= x && b[0] > x) || (b[0] <= x && a[0] > x)) {
-          intersections.push(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]));
-        }
-      }
-      return intersections.length ? Math.min(1, Math.max(0, (bottom - Math.min(...intersections)) / rect.height)) : 0.55;
-    };
-    const roof = Array.from({ length: 21 }, (_, i) => top(0.25 + i * 0.025));
-    const peak = Math.max(...roof);
-    const roofStart = 0.25 + roof.findIndex((v) => v >= peak * 0.95) * 0.025;
-    const roofEnd = 0.25 + roof.findLastIndex((v) => v >= peak * 0.95) * 0.025;
+    const side = sideProfile(polygon, rect, plan.wheels);
+    const flip = side.front === 'left';
     const model = decode(encode({
       x0: 0, z0: 0, yaw: 0, yg: 0, length: 1, width: p.widthRatio, roof: Hm / L,
-      clearance: 0.12, nose: top(0.96), hood: top(0.72), cowl: 0.28,
-      roofFront: 1 - roofEnd, roofRear: 1 - roofStart, roofDrop: 0.98, deck: 0.90,
-      tail: top(0.04), plan: 5, tumble: 0.8, round: 5,
-      wheel: (plan.wheels[0].r + plan.wheels[1].r) / (2 * rect.width),
-      axleF: (rect.x + rect.width - plan.wheels[1].x) / rect.width,
-      axleR: (plan.wheels[0].x - rect.x) / rect.width, skirt: 0,
+      // Cantos retos vistos de cima (plan alto): a foto lateral, projetada em plano, não estica em volta das pontas.
+      // Sem retrovisor no molde: a foto já mostra o de verdade.
+      plan: 9, tumble: 0.8, round: 5, skirt: 0, mirror: 0, ...side.params,
     }));
+    model.topFn = side.top;
+    model.bottomFn = side.bottom;
     const mesh = buildMesh(model, L);
     const bodyVertices = mesh.tire.indexOf(1);
     const positions = mesh.positions.slice(0, bodyVertices * 3);
     const normals = mesh.normals.slice(0, bodyVertices * 3);
+    // UV plano: coluna da foto pela posição ao longo do carro (espelhada se a frente está à esquerda), linha pela altura.
     const uv = new Float32Array(bodyVertices * 2);
     for (let i = 0; i < bodyVertices; i++) {
-      uv[i * 2] = positions[i * 3] / L + 0.5;
+      const t = positions[i * 3] / L;
+      uv[i * 2] = flip ? 0.5 - t : 0.5 + t;
       uv[i * 2 + 1] = positions[i * 3 + 1] / Hm;
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    // Faces viradas para o lado recebem a foto (com as janelas de verdade); o resto, a cor da pintura.
     let previous = -1;
     for (let i = 0; i < bodyVertices; i += 3) {
-      const side = Math.abs(normals[i * 3 + 2] + normals[(i + 1) * 3 + 2] + normals[(i + 2) * 3 + 2]) / 3;
-      const glass = (mesh.glass[i] + mesh.glass[i + 1] + mesh.glass[i + 2]) / 3;
-      const material = side > 0.72 ? 0 : glass > 0 ? 2 : 1;
+      const sideFacing = Math.abs(normals[i * 3 + 2] + normals[(i + 1) * 3 + 2] + normals[(i + 2) * 3 + 2]) / 3;
+      const material = sideFacing > 0.55 ? 0 : 1;
       if (material === previous) geometry.groups[geometry.groups.length - 1].count += 3;
       else geometry.addGroup(i, 3, material);
       previous = material;
     }
     this.body.geometry.dispose();
     this.body.geometry = geometry;
+    this.car.rotation.y = flip ? Math.PI : 0;
 
+    // Rodas: no eixo do molde, encostadas na lateral dele (a carroceria afina nas pontas, vista de cima).
     this.#clearWheels();
-    const z = width / 2 - TIRE_WIDTH / 2 + 0.03;
-    plan.wheels.forEach((w, i) => {
+    const half = (L * p.widthRatio) / 2;
+    const planW = (x) => half * Math.max(0, 1 - Math.abs((2 * x) / L) ** model.plan) ** (1 / model.plan);
+    const [left, right] = [...plan.wheels.keys()].sort((a, b) => plan.wheels[a].x - plan.wheels[b].x);
+    const [front, rear] = flip ? [left, right] : [right, left];
+    [[front, L / 2 - model.axleF * L], [rear, -L / 2 + model.axleR * L]].forEach(([i, x]) => {
+      const w = plan.wheels[i];
       const r = w.r * s;
       const geo = new THREE.CylinderGeometry(r, r, TIRE_WIDTH, 32);
       geo.rotateX(Math.PI / 2); // eixo da roda ao longo de z
       const rimMat = new THREE.MeshStandardMaterial({ map: canvasTexture(wheelImages[i]), roughness: 0.4, metalness: 0.5 });
-      for (const side of [1, -1]) {
+      const z = 0.97 * planW(x) - TIRE_WIDTH / 2 + 0.02;
+      for (const sgn of [1, -1]) {
         const wheel = new THREE.Mesh(geo, [this.tire, rimMat, rimMat]);
-        wheel.position.set(toX(w.x), toY(w.y), side * z);
+        wheel.position.set(x, toY(w.y), sgn * z);
         wheel.castShadow = true;
-        this.group.add(wheel);
+        this.car.add(wheel);
         this.wheels.push(wheel);
       }
     });
 
     const [a, b] = plan.wheels;
-    this.dims = { length: L, height: Hm, width, wheelbase: Math.abs(b.x - a.x) * s, wheelDiameter: ((a.r + b.r) * s) };
+    this.dims = { length: L, height: Hm, width: L * p.widthRatio, wheelbase: Math.abs(b.x - a.x) * s, wheelDiameter: (a.r + b.r) * s, front: side.front };
     this.growth = 0;
   }
 
@@ -131,7 +128,7 @@ export class CarTwin {
 
   #clearWheels() {
     for (const wheel of this.wheels) {
-      this.group.remove(wheel);
+      this.car.remove(wheel);
       wheel.geometry.dispose();
       wheel.material[1].map.dispose();
       wheel.material[1].dispose();

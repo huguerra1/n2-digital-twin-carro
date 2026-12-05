@@ -2,6 +2,7 @@
 import './style.css';
 import { Capture } from './capture.js';
 import { loadOpenCV, analyzeCar } from './vision/opencv.js';
+import { groundWheels } from './vision/sideprofile.js';
 import { loadModel, detectCar, tensorCount } from './vision/model.js';
 import { createScene } from './scene/scene.js';
 import { CarTwin } from './scene/objects.js';
@@ -187,6 +188,7 @@ async function analyze() {
     // Sem detecção, usa quase o quadro inteiro como palpite inicial do GrabCut.
     const bbox = state.detection?.bbox ?? [work.width * 0.05, work.height * 0.05, work.width * 0.9, work.height * 0.9];
     const plan = analyzeCar(work, bbox, params, out);
+    if (plan) plan.wheels = groundWheels(plan.polygon, plan.rect, plan.wheels);
     if (plan) {
       state.plan = { ...plan, scale, bbox };
       rebuild();
@@ -209,7 +211,23 @@ function rebuild() {
   const k = capture.live ? 1 : 1 / scale;
   photoCrop.width = Math.max(1, Math.round(rect.width * k));
   photoCrop.height = Math.max(1, Math.round(rect.height * k));
-  photoCrop.getContext('2d').drawImage(img, rect.x * k, rect.y * k, rect.width * k, rect.height * k, 0, 0, photoCrop.width, photoCrop.height);
+  const crop = photoCrop.getContext('2d');
+  crop.drawImage(img, rect.x * k, rect.y * k, rect.width * k, rect.height * k, 0, 0, photoCrop.width, photoCrop.height);
+  // Recorte pela máscara: onde a malha passa um pouco do carro, aparece a cor da pintura, não o fundo da foto.
+  const alpha = document.createElement('canvas');
+  alpha.width = out.maskCrop.width;
+  alpha.height = out.maskCrop.height;
+  const actx = alpha.getContext('2d');
+  actx.drawImage(out.maskCrop, 0, 0);
+  const m = actx.getImageData(0, 0, alpha.width, alpha.height);
+  for (let i = 0; i < m.data.length; i += 4) m.data[i + 3] = m.data[i];
+  actx.putImageData(m, 0, 0);
+  crop.globalCompositeOperation = 'destination-in';
+  crop.drawImage(alpha, 0, 0, photoCrop.width, photoCrop.height);
+  crop.globalCompositeOperation = 'destination-over';
+  crop.fillStyle = `rgb(${(palette[0]?.rgb ?? [128, 128, 128]).join(',')})`;
+  crop.fillRect(0, 0, photoCrop.width, photoCrop.height);
+  crop.globalCompositeOperation = 'source-over';
   const wheelImages = wheels.map((w) => {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
@@ -298,6 +316,7 @@ function updateHud(plan) {
   ];
   if (d) {
     rows.push(['Medidas estimadas', `${d.length.toFixed(2)} × ${d.width.toFixed(2)} × ${d.height.toFixed(2)} m`]);
+    rows.push(['Frente', d.front === 'left' ? 'à esquerda na foto' : 'à direita na foto']);
     rows.push(['Entre-eixos', `${d.wheelbase.toFixed(2)} m · roda ⌀ ${d.wheelDiameter.toFixed(2)} m`]);
   }
   renderRows(rows);

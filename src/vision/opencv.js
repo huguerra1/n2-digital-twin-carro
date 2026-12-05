@@ -12,6 +12,12 @@ export async function loadOpenCV() {
   return cv;
 }
 
+// O GrabCut começa os modelos de cor com k-means, que usa o gerador aleatório global do OpenCV: sem fixar a semente, o
+// resultado depende de quantas chamadas vieram antes. Fixada a cada nova sequência, as mesmas fotos dão o mesmo gêmeo.
+export function seedRandom(seed = 1) {
+  cv.setRNGSeed(seed);
+}
+
 function clampRect(x, y, w, h, W, H) {
   const x0 = Math.max(0, Math.floor(x));
   const y0 = Math.max(0, Math.floor(y));

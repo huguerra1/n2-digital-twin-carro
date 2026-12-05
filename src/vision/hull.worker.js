@@ -4,7 +4,7 @@
 // shortcut: o worker tem a própria cópia do OpenCV (+4 MB gzip na primeira vez que o modo 360° roda); unificar com a
 // da thread principal se o download pesar no laboratório.
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
-import { loadOpenCV, carMask, refineMask, labSamples, paintPalette, paintColor } from './opencv.js';
+import { loadOpenCV, carMask, refineMask, labSamples, paintPalette, paintColor, seedRandom } from './opencv.js';
 import { SEARCH_BOX, makeGrid, viewMatrix, cameraCenter, carve, calibrate, occupiedBox, smoothField } from './hull.js';
 import { buildMesh, moldDims } from './carmodel.js';
 import { buildMold360 } from './reconstruct360.js';
@@ -24,6 +24,7 @@ const handlers = {
   },
 
   mask({ index, imageData, bbox, params }) {
+    if (index === 0) seedRandom(); // cada geração começa da mesma semente: mesmas fotos, mesmo gêmeo
     const { mask, polygon, ms } = carMask(imageData, bbox, params);
     images[index] = imageData;
     masks[index] = mask;
