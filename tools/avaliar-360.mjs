@@ -2,15 +2,16 @@
 // projeto e compara o gêmeo com as fotos e com as medidas de fábrica (`real` em vistas.json). Duas sobreposições:
 // - IoU: silhueta do molde × máscara do GrabCut (o que o ajuste otimiza; máscara ruim puxa para baixo);
 // - caixa: retângulo do molde projetado × caixa anotada à mão no dataset EPFL (não depende do GrabCut).
-// Uso: npm run avaliar [-- seq06 seq02 ...] [--json caminho.json]
+// Uso: npm run avaliar [-- seq06 seq02 ...] [--voltas N] [--json caminho.json]
 // Grava em docs/avaliacao/ uma folha por sequência: foto escurecida, borda da máscara (ciano) e do molde (magenta).
 import fs from 'node:fs';
 import path from 'node:path';
 import jpeg from 'jpeg-js';
 import { params as defaults } from '../src/ui.js';
-import { loadOpenCV, carMask } from '../src/vision/opencv.js';
-import { viewMatrix, makeGrid, carve, calibrate, maskBox, SEARCH_BOX } from '../src/vision/hull.js';
-import { initFromHull, fitCar, moldDims, rasterizer, shape } from '../src/vision/carmodel.js';
+import { loadOpenCV, carMask, refineMask } from '../src/vision/opencv.js';
+import { maskBox } from '../src/vision/hull.js';
+import { moldDims } from '../src/vision/carmodel.js';
+import { buildMold360, moldSilhouettes } from '../src/vision/reconstruct360.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'public/assets/360');
@@ -20,6 +21,8 @@ const COLS = 6;
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json');
 const jsonPath = jsonAt >= 0 ? args.splice(jsonAt, 2)[1] : null;
+const roundsAt = args.indexOf('--voltas');
+const rounds = roundsAt >= 0 ? Number(args.splice(roundsAt, 2)[1]) : defaults.refine360;
 const ids = args.length ? args : JSON.parse(fs.readFileSync(path.join(DATA, 'index.json'), 'utf8')).map((c) => c.id);
 
 const grow = ([x, y, w, h], f) => [x - w * f, y - h * f, w * (1 + 2 * f), h * (1 + 2 * f)];
@@ -54,30 +57,26 @@ async function evaluate(id) {
   const angles = meta.vistas.map((v) => v.angulo);
   const boxes = meta.vistas.map((v) => v.caixa); // o app usa as caixas anotadas por padrão (datasetBoxes)
 
-  let t = performance.now();
-  const masks = photos.map((ph, i) => carMask({ data: new Uint8ClampedArray(ph.data.buffer), width: W, height: H }, grow(boxes[i], 0.04), seg).mask);
+  const t = performance.now();
+  const imageData = photos.map((ph) => ({ data: new Uint8ClampedArray(ph.data.buffer), width: W, height: H }));
+  const first = imageData.map((im, i) => carMask(im, grow(boxes[i], 0.04), seg).mask);
   const tMask = performance.now() - t;
-
-  t = performance.now();
-  const { cal, score: calScore } = calibrate({ angles, masks, img, focalPx: meta.focalPx, dir: meta.sentido, tolerance: defaults.tolerance, iterations: defaults.calibIterations });
-  const tCal = performance.now() - t;
-
-  t = performance.now();
-  const views = angles.map((a) => viewMatrix(a, cal, img));
-  const coarse = makeGrid(SEARCH_BOX, 64, 42, 45);
-  const hull = initFromHull(coarse, carve(coarse, views, masks, img, { tolerance: defaults.tolerance }).occ);
-  if (!hull) throw new Error(`${id}: escultura vazia`);
-  const fit = fitCar({ views, masks, boxes, img, init: hull, tolerance: defaults.tolerance });
-  const tFit = performance.now() - t;
-
-  const rast = rasterizer(img, 64);
-  const sh = shape(fit.params);
-  const drawn = views.map((P) => {
-    rast.draw(sh, P);
-    const m = rast.buf.slice();
-    rast.clear();
-    return m;
+  const r = buildMold360({
+    angles,
+    masks: first,
+    boxes,
+    img,
+    focalPx: meta.focalPx,
+    dir: meta.sentido,
+    tolerance: defaults.tolerance,
+    calibIterations: defaults.calibIterations,
+    rounds,
+    resegment: (i, prior, current) => refineMask(imageData[i], prior, current, seg).mask,
   });
+  const { fit, views, masks, calScore } = r;
+  const tFit = performance.now() - t - tMask;
+
+  const drawn = moldSilhouettes(fit.params, views, img);
   const boxView = drawn.map((m, i) => boxIoU(maskBox(m, W, H) ?? [0, 0, 1, 1], boxes[i]));
 
   const { dims } = moldDims(fit.params, meta.comprimento);
@@ -95,7 +94,7 @@ async function evaluate(id) {
     calScore,
     dims,
     erro: { largura: err(dims.width, real.largura), altura: err(dims.height, real.altura), entreEixos: err(dims.wheelbase, real.entreEixos) },
-    segundos: { mascaras: tMask / 1000, calibracao: tCal / 1000, molde: tFit / 1000 },
+    segundos: { mascaras: tMask / 1000, molde: tFit / 1000 },
   };
 
   // Folha de contato: 6 × 4 vistas.
@@ -135,7 +134,7 @@ for (const id of ids) {
   console.log(
     `${r.id} ${r.nome.padEnd(32)} IoU ${(r.iou * 100).toFixed(1)}% (pior ${(r.iouMin * 100).toFixed(1)}%) · caixa ${(r.caixa * 100).toFixed(1)}% (pior ${(r.caixaMin * 100).toFixed(1)}%) · calib ${(r.calScore * 100).toFixed(1)}%` +
       ` · L ${r.dims.width.toFixed(2)} ${pct(r.erro.largura)} · A ${r.dims.height.toFixed(2)} ${pct(r.erro.altura)} · EE ${r.dims.wheelbase.toFixed(2)} ${pct(r.erro.entreEixos)}` +
-      ` · ${(r.segundos.mascaras + r.segundos.calibracao + r.segundos.molde).toFixed(1)} s`,
+      ` · ${(r.segundos.mascaras + r.segundos.molde).toFixed(1)} s`,
   );
 }
 const mean = (f) => results.reduce((s, r) => s + f(r), 0) / results.length;

@@ -37,7 +37,7 @@ function createWorker() {
 const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k]]));
 const grow = ([x, y, w, h], f) => [x - w * f, y - h * f, w * (1 + 2 * f), h * (1 + 2 * f)];
 const SEG_KEYS = ['blur', 'blurSize', 'sigmaColor', 'bboxMargin', 'gcIterations', 'gcMaxWidth', 'morphSize', 'convexTop'];
-const BUILD_KEYS = ['model360', 'tolerance', 'resolution', 'smoothing', 'calibIterations', 'maxTriangles'];
+const BUILD_KEYS = ['model360', 'tolerance', 'resolution', 'smoothing', 'calibIterations', 'maxTriangles', 'refine360', 'refineCore', 'refineBand'];
 
 export class Mode360 {
   constructor({ view, twin, params, overlay, maskCanvas, onStatus }) {
@@ -80,9 +80,14 @@ export class Mode360 {
       this.twin.setGeometry(mesh);
       this.onStatus(`Esculpindo: ${mesh.step}/${mesh.total} vistas aplicadas, ${mesh.triangles.toLocaleString('pt-BR')} triângulos…`);
     });
+    this.round = '';
+    this.worker.on('stage', ({ stage, round, rounds, text }) => {
+      this.round = rounds ? ` (volta ${round}/${rounds})` : '';
+      if (stage !== 'molde') this.onStatus(`${text[0].toUpperCase()}${text.slice(1)}${this.round}…`);
+    });
     this.worker.on('fit', (mesh) => {
       this.twin.setGeometry(mesh);
-      this.onStatus(`Ajustando o molde às silhuetas: etapa ${mesh.stage}/3, ${mesh.evals} tentativas, ${(mesh.loss * 100).toFixed(1)}% de diferença…`);
+      this.onStatus(`Ajustando o molde às silhuetas${this.round}: etapa ${mesh.stage}/3, ${mesh.evals} tentativas, ${(mesh.loss * 100).toFixed(1)}% de diferença…`);
     });
     this.onStatus('Carregando o OpenCV no worker…');
     await this.worker.call('init');
@@ -158,6 +163,11 @@ export class Mode360 {
       this.twin.group.visible = true;
       this.twin.group.rotation.y = 0;
       await this.#sculpt(true);
+      if (this.result.masks) {
+        // O GrabCut guiado pelo molde mudou as máscaras: a cor da lataria sai das máscaras novas.
+        const { paint: refined } = await this.worker.call('paint', { k: this.params.kClusters });
+        this.twin.setPaint(refined ?? paint ?? [128, 128, 128]);
+      }
       this.stats = { ...stats, n: this.views.length, seconds: (performance.now() - t0) / 1000 };
       this.onStatus(`Gêmeo pronto em ${this.stats.seconds.toFixed(1)} s. Gire a cena com o mouse ou ligue "Comparar com a foto".`);
     } catch (err) {
@@ -196,6 +206,14 @@ export class Mode360 {
       recalibrate,
     });
     this.twin.setGeometry(result);
+    if (result.masks) {
+      result.masks.forEach((mask, i) => {
+        this.views[i].mask = mask;
+        this.views[i].polygon = result.polygons[i];
+        this.#maskIntoAtlas(i, mask);
+      });
+      this.#drawView(this.current, this.views[this.current].det);
+    }
     this.twin.setPhotos(result.cameras, this.atlas, GRID, { width, height });
     this.result = result;
   }

@@ -178,46 +178,139 @@ export function carMask(imageData, bbox, p) {
   const keep = (m) => (mats.push(m), m);
   try {
     const src = keep(cv.matFromImageData(imageData));
-    const W = src.cols;
-    const H = src.rows;
     const { mask } = segment(src, bbox, p, keep);
-    const contours = keep(new cv.MatVector());
-    const hierarchy = keep(new cv.Mat());
-    cv.findContours(mask, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-    let best = -1;
-    let bestArea = 0;
-    for (let i = 0; i < contours.size(); i++) {
-      const c = contours.get(i);
-      const a = cv.contourArea(c);
-      if (a > bestArea) {
-        bestArea = a;
-        best = i;
-      }
-      c.delete();
-    }
-    const out = new Uint8Array(W * H);
-    if (best < 0) return { mask: out, polygon: [], ms: performance.now() - t0 };
-    const filled = keep(cv.Mat.zeros(H, W, cv.CV_8UC1));
-    cv.drawContours(filled, contours, best, new cv.Scalar(255), -1);
-    const contour = keep(contours.get(best));
-    const hull = keep(new cv.Mat());
-    cv.convexHull(contour, hull, false, true);
-    const hulls = keep(new cv.MatVector());
-    hulls.push_back(hull);
-    const hullMask = keep(cv.Mat.zeros(H, W, cv.CV_8UC1));
-    cv.drawContours(hullMask, hulls, 0, new cv.Scalar(255), -1);
-    const rect = cv.boundingRect(contour);
-    const cut = Math.round(rect.y + rect.height * p.convexTop) * W; // abaixo disso ficam as rodas: sem envoltória
-    out.set(filled.data);
-    for (let i = 0; i < cut; i++) if (hullMask.data[i]) out[i] = 255;
-    const approx = keep(new cv.Mat());
-    cv.approxPolyDP(contour, approx, 0.004 * cv.arcLength(contour, true), true);
-    const polygon = [];
-    for (let i = 0; i < approx.data32S.length; i += 2) polygon.push([approx.data32S[i], approx.data32S[i + 1]]);
-    return { mask: out, polygon, ms: performance.now() - t0 };
+    return { ...finishMask(mask, p, keep), ms: performance.now() - t0 };
   } finally {
     for (const mat of mats) mat.delete();
   }
+}
+
+// Segunda passada do 360°, guiada pelo gêmeo: `prior` é a silhueta do molde ajustado projetada nesta vista (0/≠0) e
+// `previous`, a máscara da primeira passada. O GrabCut recomeça de uma máscara de rótulos em vez da caixa:
+// - fundo certo: longe da silhueta do molde (tira reflexo no piso, sombra e pedaços do cenário);
+// - carro certo: miolo da silhueta (erodida) onde a primeira máscara também viu carro;
+// - provável carro: o resto da silhueta (vidro escuro, pneu, para-choque da cor do piso);
+// - provável fundo: a faixa em volta da silhueta, onde o molde pode ter errado por pouco.
+// Como as 24 silhuetas vêm do mesmo sólido, as máscaras passam a concordar entre si.
+export function refineMask(imageData, prior, previous, p) {
+  const t0 = performance.now();
+  const mats = [];
+  const keep = (m) => (mats.push(m), m);
+  try {
+    const src = keep(cv.matFromImageData(imageData));
+    const W = src.cols;
+    const H = src.rows;
+    const priorMat = keep(new cv.Mat(H, W, cv.CV_8UC1));
+    let x0 = W;
+    let y0 = H;
+    let x1 = -1;
+    let y1 = -1;
+    for (let i = 0; i < prior.length; i++) {
+      if (!prior[i]) {
+        priorMat.data[i] = 0;
+        continue;
+      }
+      priorMat.data[i] = 255;
+      const x = i % W;
+      const y = (i - x) / W;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return { mask: previous.slice(), polygon: [], ms: performance.now() - t0 };
+    const size = Math.min(x1 - x0, y1 - y0);
+    const ring = (r) => keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(2 * r + 1, 2 * r + 1)));
+    const erodeR = Math.max(1, Math.round(p.refineCore * size));
+    const bandR = Math.max(2, Math.round(p.refineBand * size));
+    const inner = keep(new cv.Mat());
+    cv.erode(priorMat, inner, ring(erodeR));
+    const outer = keep(new cv.Mat());
+    cv.dilate(priorMat, outer, ring(bandR));
+
+    const labels = keep(new cv.Mat(H, W, cv.CV_8UC1));
+    const L = labels.data;
+    for (let i = 0; i < L.length; i++) {
+      if (!outer.data[i]) L[i] = cv.GC_BGD;
+      else if (inner.data[i] && previous[i]) L[i] = cv.GC_FGD;
+      else if (priorMat.data[i]) L[i] = cv.GC_PR_FGD;
+      else L[i] = cv.GC_PR_BGD;
+    }
+
+    const rgb = keep(new cv.Mat());
+    cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+    const smooth = keep(new cv.Mat());
+    const k = p.blurSize | 1;
+    if (p.blur === 'bilateral') cv.bilateralFilter(rgb, smooth, k, p.sigmaColor, p.sigmaColor, cv.BORDER_DEFAULT);
+    else if (p.blur === 'mediana') cv.medianBlur(rgb, smooth, k);
+    else cv.GaussianBlur(rgb, smooth, new cv.Size(k, k), 0, 0, cv.BORDER_DEFAULT);
+
+    // ROI com folga para o GrabCut ter amostras de fundo em volta; mesma redução de escala da primeira passada.
+    const pad = 2 * bandR + 4;
+    const roi = clampRect(x0 - pad, y0 - pad, x1 - x0 + 1 + 2 * pad, y1 - y0 + 1 + 2 * pad, W, H);
+    const s = Math.min(1, p.gcMaxWidth / roi.width);
+    const size2 = new cv.Size(Math.max(8, Math.round(roi.width * s)), Math.max(8, Math.round(roi.height * s)));
+    const small = keep(new cv.Mat());
+    cv.resize(keep(smooth.roi(roi)), small, size2, 0, 0, cv.INTER_AREA);
+    const gcMask = keep(new cv.Mat());
+    cv.resize(keep(labels.roi(roi)), gcMask, size2, 0, 0, cv.INTER_NEAREST);
+    const bgd = keep(new cv.Mat());
+    const fgd = keep(new cv.Mat());
+    cv.grabCut(small, gcMask, new cv.Rect(0, 0, 1, 1), bgd, fgd, p.gcIterations, cv.GC_INIT_WITH_MASK);
+    const fgSmall = keep(new cv.Mat(gcMask.rows, gcMask.cols, cv.CV_8UC1));
+    for (let i = 0; i < gcMask.data.length; i++) fgSmall.data[i] = gcMask.data[i] === cv.GC_FGD || gcMask.data[i] === cv.GC_PR_FGD ? 255 : 0;
+    const fgRoi = keep(new cv.Mat());
+    cv.resize(fgSmall, fgRoi, new cv.Size(roi.width, roi.height), 0, 0, cv.INTER_LINEAR);
+    cv.threshold(fgRoi, fgRoi, 127, 255, cv.THRESH_BINARY);
+    const mask = keep(cv.Mat.zeros(H, W, cv.CV_8UC1));
+    fgRoi.copyTo(keep(mask.roi(roi)));
+    const kernel = keep(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(p.morphSize, p.morphSize)));
+    cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, kernel);
+    cv.morphologyEx(mask, mask, cv.MORPH_OPEN, kernel);
+    return { ...finishMask(mask, p, keep), ms: performance.now() - t0 };
+  } finally {
+    for (const mat of mats) mat.delete();
+  }
+}
+
+// Maior objeto da máscara, preenchido, com a envoltória convexa acima de `convexTop` da altura (vidro escuro do teto).
+function finishMask(mask, p, keep) {
+  const W = mask.cols;
+  const H = mask.rows;
+  const contours = keep(new cv.MatVector());
+  const hierarchy = keep(new cv.Mat());
+  cv.findContours(mask, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+  let best = -1;
+  let bestArea = 0;
+  for (let i = 0; i < contours.size(); i++) {
+    const c = contours.get(i);
+    const a = cv.contourArea(c);
+    if (a > bestArea) {
+      bestArea = a;
+      best = i;
+    }
+    c.delete();
+  }
+  const out = new Uint8Array(W * H);
+  if (best < 0) return { mask: out, polygon: [] };
+  const filled = keep(cv.Mat.zeros(H, W, cv.CV_8UC1));
+  cv.drawContours(filled, contours, best, new cv.Scalar(255), -1);
+  const contour = keep(contours.get(best));
+  const hull = keep(new cv.Mat());
+  cv.convexHull(contour, hull, false, true);
+  const hulls = keep(new cv.MatVector());
+  hulls.push_back(hull);
+  const hullMask = keep(cv.Mat.zeros(H, W, cv.CV_8UC1));
+  cv.drawContours(hullMask, hulls, 0, new cv.Scalar(255), -1);
+  const rect = cv.boundingRect(contour);
+  const cut = Math.round(rect.y + rect.height * p.convexTop) * W; // abaixo disso ficam as rodas: sem envoltória
+  out.set(filled.data);
+  for (let i = 0; i < cut; i++) if (hullMask.data[i]) out[i] = 255;
+  const approx = keep(new cv.Mat());
+  cv.approxPolyDP(contour, approx, 0.004 * cv.arcLength(contour, true), true);
+  const polygon = [];
+  for (let i = 0; i < approx.data32S.length; i += 2) polygon.push([approx.data32S[i], approx.data32S[i + 1]]);
+  return { mask: out, polygon };
 }
 
 // Paleta do carro: k-means nos pixels em Lab (L, a, b seguidos em `values`), do maior grupo para o menor.

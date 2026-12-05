@@ -379,13 +379,14 @@ const TEMPLATE = { skirt: 0.5, clearance: 0.12, nose: 0.45, hood: 0.55, cowl: 0.
 // Ajusta o molde às máscaras. views: matrizes 3×4 das vistas calibradas; init: palpite (initFromHull).
 // boxes: caixa do carro em cada foto [x, y, w, h], vinda da IA. O GrabCut às vezes corta os pneus escuros, então a
 // base da caixa diz onde fica o chão. tolerance: quantas vistas, as piores, ficam fora da média.
-export function fitCar({ views, masks, boxes, img, init: hull, tolerance = 2, iterations = 300, onProgress }) {
+// start: parâmetros de um ajuste anterior (segunda passada, com máscaras melhores); pula a etapa 0 e o `init`.
+export function fitCar({ views, masks, boxes, img, init: hull, start, tolerance = 2, iterations = 300, onProgress }) {
   const W = img.width;
   const prepared = masks.map((m) => prepareMask(m, W, img.height));
   const rast = rasterizer(img, 2 * Math.max(FIT.ring + 2, FIT.wheelSeg));
   let evals = 0;
   let stage = 1;
-  let best = { value: Infinity, x: encode(hull.params) };
+  let best = { value: Infinity, x: encode(start ?? hull.params) };
 
   const perView = (p) => {
     const sh = shape(p);
@@ -415,10 +416,10 @@ export function fitCar({ views, masks, boxes, img, init: hull, tolerance = 2, it
 
   // Etapa 0: a escultura passa do chão (nenhuma câmera vê embaixo do carro) e inclui os retrovisores. Testa alguns
   // chãos e larguras, refazendo o perfil para cada um, e começa do que cobre melhor as máscaras.
-  let init = hull.params;
-  let initLoss = Infinity;
-  const h0 = hull.params.height;
-  for (const dy of [0, 0.05, 0.1, 0.15, 0.2, 0.25]) {
+  let init = start ?? hull.params;
+  let initLoss = start ? loss(encode(start)) : Infinity;
+  const h0 = init.height;
+  for (const dy of start ? [] : [0, 0.05, 0.1, 0.15, 0.2, 0.25]) {
     for (const kw of [0.8, 0.9, 1]) {
       const yg = hull.params.yg + dy * h0;
       const p = fitProfile({ ...hull.params, yg, width: kw * hull.params.width }, hull.samples, 150);

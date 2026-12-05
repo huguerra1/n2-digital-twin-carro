@@ -126,8 +126,9 @@ export function maskBox(mask, W, H) {
 
 // Acha a câmera (altura, desvio do centro da imagem, posição do eixo e erro de ângulo) que deixa as silhuetas
 // coerentes entre si: Nelder–Mead maximizando a cobertura média de uma escultura grosseira.
-// `angles`: ângulo de cada vista; `focalPx` e `dir` vêm do dataset.
-export function calibrate({ angles, masks, img, focalPx, dir, tolerance = 2, iterations = 140, onProgress }) {
+// `angles`: ângulo de cada vista; `focalPx` e `dir` vêm do dataset. `start`: calibração anterior para refinar (com as
+// máscaras da segunda passada), em vez de partir do palpite genérico.
+export function calibrate({ angles, masks, img, focalPx, dir, tolerance = 2, iterations = 140, start, onProgress }) {
   const pick = angles.length > 12 ? angles.map((a, i) => i).filter((i) => i % 2 === 0) : angles.map((a, i) => i);
   const subMasks = pick.map((i) => masks[i]);
   const grid = makeGrid(SEARCH_BOX, 40, 26, 28);
@@ -149,6 +150,10 @@ export function calibrate({ angles, masks, img, focalPx, dir, tolerance = 2, ite
     return -score;
   };
   const steps = [0.1, 10, 10, 0.03, 0.03, 3];
+  if (start) {
+    const best = nelderMead(objective, [start.hc, start.du, start.dv, start.ax, start.az, start.angleOffset], steps.map((s) => s / 3), { iterations: Math.round(iterations / 2) });
+    return { cal: toCal(best.x), score: -best.value, evals };
+  }
   let best = nelderMead(objective, [0.3, du0, dv0, 0, 0, 0], steps, { iterations });
   // Recomeçar do melhor ponto com um simplex novo tira o Nelder–Mead de vales rasos.
   best = nelderMead(objective, best.x, steps.map((s) => s / 3), { iterations: Math.round(iterations / 2) });

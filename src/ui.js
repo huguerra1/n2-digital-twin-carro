@@ -34,6 +34,9 @@ export const params = {
   model360: 'molde',
   morph360: 3,
   convexTop: 0.55,
+  refine360: 2, // voltas de GrabCut guiado pelo molde (0 desliga)
+  refineCore: 0.06, // erosão da silhueta do molde que vira "carro certo", fração do tamanho do carro na foto
+  refineBand: 0.05, // faixa em volta da silhueta onde o GrabCut ainda decide, fração do tamanho do carro
   tolerance: 2,
   resolution: 112,
   smoothing: 2,
@@ -113,6 +116,9 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
   m360.add(params, 'datasetBoxes').name('Usar caixas anotadas');
   m360.add(params, 'morph360', 1, 15, 2).name('Kernel morfologia (360°)');
   m360.add(params, 'convexTop', 0, 0.9, 0.05).name('Envoltória no topo (fração)');
+  m360.add(params, 'refine360', 0, 3, 1).name('Voltas de GrabCut guiado');
+  m360.add(params, 'refineCore', 0.01, 0.2, 0.01).name('Miolo certo (fração)');
+  m360.add(params, 'refineBand', 0.01, 0.2, 0.01).name('Faixa de decisão (fração)');
   m360.add(params, 'tolerance', 0, 5, 1).name('Vistas que podem discordar');
   m360.add(params, 'resolution', 64, 160, 8).name('Resolução da grade');
   m360.add(params, 'smoothing', 0, 4, 1).name('Suavização (passadas)');

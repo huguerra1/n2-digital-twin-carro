@@ -4,11 +4,15 @@
 // shortcut: o worker tem a própria cópia do OpenCV (+4 MB gzip na primeira vez que o modo 360° roda); unificar com a
 // da thread principal se o download pesar no laboratório.
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
-import { loadOpenCV, carMask, labSamples, paintPalette, paintColor } from './opencv.js';
+import { loadOpenCV, carMask, refineMask, labSamples, paintPalette, paintColor } from './opencv.js';
 import { SEARCH_BOX, makeGrid, viewMatrix, cameraCenter, carve, calibrate, occupiedBox, smoothField } from './hull.js';
-import { initFromHull, fitCar, buildMesh, moldDims } from './carmodel.js';
+import { buildMesh, moldDims } from './carmodel.js';
+import { buildMold360 } from './reconstruct360.js';
 
+const images = []; // fotos (ImageData) para a segunda passada do GrabCut, guiada pelo molde
 const masks = [];
+const polygons = [];
+let segParams = null;
 const colors = []; // amostras em Lab dos pixels de carro de cada vista, para a cor da pintura
 let cal = null;
 let calScore = 0;
@@ -21,7 +25,10 @@ const handlers = {
 
   mask({ index, imageData, bbox, params }) {
     const { mask, polygon, ms } = carMask(imageData, bbox, params);
+    images[index] = imageData;
     masks[index] = mask;
+    polygons[index] = polygon;
+    segParams = params;
     colors[index] = labSamples(imageData, mask, { band: [0.45, 0.8] }); // lataria: entre os vidros e as rodas
     const copy = mask.slice();
     return { result: { index, mask: copy, polygon, ms }, transfer: [copy.buffer] };
@@ -29,7 +36,9 @@ const handlers = {
 
   // Uma nova sequência de fotos invalida máscaras e calibração.
   reset() {
+    images.length = 0;
     masks.length = 0;
+    polygons.length = 0;
     colors.length = 0;
     cal = null;
     return {};
@@ -43,6 +52,7 @@ const handlers = {
 
   build({ angles, boxes, img, focalPx, dir, length, params, recalibrate }) {
     const t0 = performance.now();
+    if (params.model360 === 'molde') return mold({ angles, boxes, img, focalPx, dir, length, params, recalibrate: recalibrate || !cal, t0 });
     if (!cal || recalibrate) {
       const r = calibrate({
         angles,
@@ -65,7 +75,6 @@ const handlers = {
     const views = angles.map((a) => viewMatrix(a, cal, img));
     const coarse = makeGrid(SEARCH_BOX, 64, 42, 45);
     const coarseOcc = carve(coarse, views, masks, img, { tolerance: params.tolerance }).occ;
-    if (params.model360 === 'molde') return mold({ angles, boxes, views, img, length, params, coarse, coarseOcc, t0, tCal });
     const box = occupiedBox(coarse, coarseOcc, 2);
     if (!box) throw new Error('a escultura ficou vazia: as máscaras não concordam entre si');
     const N = params.resolution;
@@ -98,38 +107,60 @@ const handlers = {
   },
 };
 
-// Molde paramétrico: palpite pela escultura grosseira, ajuste às máscaras e malha lisa, pintada depois pelas fotos.
+// Molde paramétrico: calibração, palpite pela escultura grosseira, ajuste às máscaras e, a cada volta, GrabCut de novo
+// guiado pelo molde, recalibração e reajuste (src/vision/reconstruct360.js). Malha lisa, pintada depois pelas fotos.
 // Durante o ajuste, manda o molde da vez para a cena mostrar o carro se encaixando nas silhuetas.
-function mold({ angles, boxes, views, img, length, params, coarse, coarseOcc, t0, tCal }) {
-  const hull = initFromHull(coarse, coarseOcc);
-  if (!hull) throw new Error('a escultura ficou vazia: as máscaras não concordam entre si');
-  const t1 = performance.now();
-  const fit = fitCar({
-    views,
+// Sem `recalibrate` (refazer a malha), reaproveita calibração e máscaras e não re-segmenta.
+function mold({ angles, boxes, img, focalPx, dir, length, params, recalibrate, t0 }) {
+  const stageText = { mascaras: 'GrabCut guiado pelo molde', calibracao: 'recalibrando a câmera', molde: 'ajustando o molde' };
+  const r = buildMold360({
+    angles,
     masks,
     boxes,
     img,
-    init: hull,
+    focalPx,
+    dir,
     tolerance: params.tolerance,
-    onProgress: ({ evals, stage, loss, params: p }) => {
+    calibIterations: params.calibIterations,
+    cal: recalibrate ? undefined : cal,
+    rounds: recalibrate ? params.refine360 : 0,
+    resegment: (i, prior, current) => {
+      const out = refineMask(images[i], prior, current, { ...segParams, refineCore: params.refineCore, refineBand: params.refineBand });
+      polygons[i] = out.polygon;
+      colors[i] = labSamples(images[i], out.mask, { band: [0.45, 0.8] });
+      return out.mask;
+    },
+    onCalibration: ({ evals, total, score }) => {
+      if (evals % 10 === 0) postMessage({ event: 'progress', stage: 'calibracao', done: evals, total, score });
+    },
+    onStage: ({ stage, round }) => postMessage({ event: 'stage', stage, round, rounds: recalibrate ? params.refine360 : 0, text: stageText[stage] }),
+    onFit: ({ evals, stage, loss, params: p }) => {
       if (evals % 80) return;
       const mesh = buildMesh(p, length / p.length);
       postMessage({ event: 'fit', stage, evals, loss, ...mesh }, [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer]);
     },
   });
-  const p = fit.params;
+  cal = r.cal;
+  if (r.calScore !== null) calScore = r.calScore;
+  r.masks.forEach((m, i) => (masks[i] = m));
+  const p = r.fit.params;
   const { scale, dims } = moldDims(p, length);
   const frame = { scale, offset: [p.x0, p.yg, p.z0], yaw: p.yaw };
   const mesh = buildMesh(p, scale);
+  const views = angles.map((a) => viewMatrix(a, cal, img));
+  const refined = recalibrate && params.refine360 > 0 ? masks.map((m) => m.slice()) : null;
   const result = {
     ...mesh,
     ...cameraData(angles, views, frame),
     calScore,
     dims,
-    fit: { iou: fit.iou, evals: fit.evals, params: p },
-    ms: { calibration: tCal, fit: performance.now() - t1, total: performance.now() - t0 },
+    fit: { iou: r.fit.iou, evals: r.fit.evals, params: p },
+    masks: refined,
+    polygons: refined ? polygons.slice() : null,
+    ms: { calibration: r.ms.calibration, fit: r.ms.total - r.ms.calibration, total: performance.now() - t0 },
   };
-  return { result, transfer: [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer] };
+  const transfer = [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer, ...(refined ?? []).map((m) => m.buffer)];
+  return { result, transfer };
 }
 
 // Câmeras em metros, no mesmo referencial da malha, para a textura projetiva e para o modo "câmera da foto".
