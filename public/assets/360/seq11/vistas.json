@@ -1,6 +1,12 @@
 {
  "nome": "Opel Agila (amarelo)",
  "comprimento": 3.74,
+ "real": {
+  "comprimento": 3.74,
+  "largura": 1.68,
+  "altura": 1.59,
+  "entreEixos": 2.36
+ },
  "sentido": -1,
  "focalPx": 285.6,
  "largura": 376,

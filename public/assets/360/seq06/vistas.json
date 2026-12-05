@@ -1,6 +1,12 @@
 {
  "nome": "Tata Nano (amarelo)",
  "comprimento": 3.1,
+ "real": {
+  "comprimento": 3.099,
+  "largura": 1.495,
+  "altura": 1.652,
+  "entreEixos": 2.23
+ },
  "sentido": 1,
  "focalPx": 301.4,
  "largura": 376,

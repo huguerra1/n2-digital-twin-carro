@@ -1,6 +1,12 @@
 {
  "nome": "Ford Focus CC (vermelho)",
  "comprimento": 4.51,
+ "real": {
+  "comprimento": 4.509,
+  "largura": 1.834,
+  "altura": 1.448,
+  "entreEixos": 2.64
+ },
  "sentido": 1,
  "focalPx": 301.4,
  "largura": 376,

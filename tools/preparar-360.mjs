@@ -6,11 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const CARROS = [
-  { seq: 6, nome: 'Tata Nano (amarelo)', comprimento: 3.1 },
-  { seq: 2, nome: 'Ford Focus CC (vermelho)', comprimento: 4.51 },
-  { seq: 11, nome: 'Opel Agila (amarelo)', comprimento: 3.74 },
-  { seq: 8, nome: 'Renault Laguna Grandtour (azul)', comprimento: 4.8 },
+  { seq: 6, nome: 'Tata Nano (amarelo)', comprimento: 3.1, real: [3.099, 1.495, 1.652, 2.23] },
+  { seq: 2, nome: 'Ford Focus CC (vermelho)', comprimento: 4.51, real: [4.509, 1.834, 1.448, 2.64] },
+  { seq: 11, nome: 'Opel Agila (amarelo)', comprimento: 3.74, real: [3.74, 1.68, 1.59, 2.36] },
+  { seq: 8, nome: 'Renault Laguna Grandtour (azul)', comprimento: 4.8, real: [4.803, 1.811, 1.445, 2.756] },
 ];
+// real: comprimento, largura (sem retrovisores), altura e entre-eixos de fábrica, em metros. Só para avaliar o gêmeo
+// (tools/avaliar-360.mjs); o app usa apenas o comprimento, para a escala.
 const LARGURA_SENSOR_MM = 23.7; // Nikon D70
 
 const [src, nArg] = process.argv.slice(2);
@@ -83,7 +85,8 @@ for (const carro of CARROS) {
     fs.copyFileSync(path.join(src, nome(i + 1)), path.join(out, id, arquivo));
     vistas.push({ arquivo, angulo: Number(angulos[i].toFixed(2)), caixa: caixas[i].map((v) => Number(v.toFixed(1))) });
   }
-  const meta = { nome: carro.nome, comprimento: carro.comprimento, sentido: sentido[s - 1], focalPx: Number(focalPx.toFixed(1)), largura: 376, altura: 250, vistas };
+  const [c, l, a, e] = carro.real;
+  const meta = { nome: carro.nome, comprimento: carro.comprimento, real: { comprimento: c, largura: l, altura: a, entreEixos: e }, sentido: sentido[s - 1], focalPx: Number(focalPx.toFixed(1)), largura: 376, altura: 250, vistas };
   fs.writeFileSync(path.join(out, id, 'vistas.json'), JSON.stringify(meta, null, 1));
   indice.push({ id, nome: carro.nome });
   console.log(`${id}: ${carro.nome}, ${N} vistas, f = ${meta.focalPx} px, volta em ${volta.toFixed(1)} s`);

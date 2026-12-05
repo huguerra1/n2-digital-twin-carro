@@ -1,6 +1,12 @@
 {
  "nome": "Renault Laguna Grandtour (azul)",
  "comprimento": 4.8,
+ "real": {
+  "comprimento": 4.803,
+  "largura": 1.811,
+  "altura": 1.445,
+  "entreEixos": 2.756
+ },
  "sentido": 1,
  "focalPx": 301.4,
  "largura": 376,
