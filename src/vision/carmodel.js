@@ -505,9 +505,15 @@ export function buildMesh(p, scale) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1;
     return flip ? [-v[0] / l, -v[1] / l, -v[2] / l] : [v[0] / l, v[1] / l, v[2] / l];
   };
+  // UV da carroceria: u ao longo do carro (estação), v em volta da seção (anel). Sem `% nr` no v, a costura do anel
+  // fica em v = 1 em vez de um triângulo atravessar a textura inteira.
+  const bodyUV = [];
   for (const [a, b, c, d] of quads) {
     const tri = flip ? [[a, c, b], [a, d, c]] : [[a, b, c], [a, c, d]];
-    for (const t of tri) tris.push(t.map(([i, k]) => [P(i, k), N(i, k)]));
+    for (const t of tri) {
+      tris.push(t.map(([i, k]) => [P(i, k), N(i, k)]));
+      for (const [i, k] of t) bodyUV.push(i / (ns - 1), k / nr);
+    }
   }
   const bodyTris = tris.length;
   // Retrovisores: caixas com normais planas (6 faces, 2 triângulos cada).
@@ -561,7 +567,10 @@ export function buildMesh(p, scale) {
     const sloped = Math.max(p.roofFront - t, t - p.roofRear); // positivo no para-brisa e no vidro traseiro
     glass[v] = Math.min(f - p.hood - 0.03, t - p.cowl, p.deck - t, Math.max(sloped, sideWindow));
   }
-  return { positions, normals, tire, glass, triangles: tris.length };
+  const uv = new Float32Array(tris.length * 6);
+  uv.set(bodyUV);
+  // bodyTris e mirrorEnd: os triângulos vêm na ordem carroceria, retrovisores, rodas (para separar materiais no GLB).
+  return { positions, normals, tire, glass, uv, bodyTris, mirrorEnd, triangles: tris.length };
 }
 
 // Medidas do molde em metros, com a escala dada pelo comprimento real do carro.

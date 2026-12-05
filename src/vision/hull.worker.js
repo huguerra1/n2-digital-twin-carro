@@ -138,7 +138,7 @@ function mold({ angles, boxes, img, focalPx, dir, length, params, recalibrate, t
     onFit: ({ evals, stage, loss, params: p }) => {
       if (evals % 80) return;
       const mesh = buildMesh(p, length / p.length);
-      postMessage({ event: 'fit', stage, evals, loss, ...mesh }, [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer]);
+      postMessage({ event: 'fit', stage, evals, loss, ...mesh }, [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer, mesh.uv.buffer]);
     },
   });
   cal = r.cal;
@@ -160,7 +160,7 @@ function mold({ angles, boxes, img, focalPx, dir, length, params, recalibrate, t
     polygons: refined ? polygons.slice() : null,
     ms: { calibration: r.ms.calibration, fit: r.ms.total - r.ms.calibration, total: performance.now() - t0 },
   };
-  const transfer = [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer, ...(refined ?? []).map((m) => m.buffer)];
+  const transfer = [mesh.positions.buffer, mesh.normals.buffer, mesh.tire.buffer, mesh.glass.buffer, mesh.uv.buffer, ...(refined ?? []).map((m) => m.buffer)];
   return { result, transfer };
 }
 

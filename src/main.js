@@ -83,13 +83,35 @@ const ui = createUI({
       const clone = current.group.clone(true);
       clone.rotation.set(0, 0, 0);
       clone.scale.set(1, 1, 1);
-      let material;
+      const disposables = [];
       if (mode === '360') {
-        material = new THREE.MeshStandardMaterial({ color: current.uniforms.uFallback.value.clone(), roughness: 0.4, metalness: 0.3 });
-        clone.children[0].material = material;
+        // Molde: carroceria com a textura das fotos assada no mapa UV, retrovisores na cor da pintura e rodas de pneu.
+        // Escultura (sem UV): cor sólida da pintura.
+        const paint = new THREE.MeshStandardMaterial({ color: current.uniforms.uFallback.value.clone(), roughness: 0.4, metalness: 0.3 });
+        const baked = current.bakeTexture(view.renderer);
+        const mesh = clone.children[0];
+        disposables.push(paint);
+        if (baked) {
+          const map = new THREE.CanvasTexture(baked);
+          map.colorSpace = THREE.SRGBColorSpace;
+          const body = new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0.05 });
+          const tire = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.9 });
+          const geometry = mesh.geometry.clone();
+          const { bodyTris, mirrorEnd } = geometry.userData;
+          geometry.clearGroups();
+          geometry.addGroup(0, bodyTris * 3, 0);
+          geometry.addGroup(bodyTris * 3, (mirrorEnd - bodyTris) * 3, 1);
+          geometry.addGroup(mirrorEnd * 3, geometry.getAttribute('position').count - mirrorEnd * 3, 2);
+          for (const name of ['tire', 'glass']) geometry.deleteAttribute(name);
+          mesh.geometry = geometry;
+          mesh.material = [body, paint, tire];
+          disposables.push(map, body, tire, geometry);
+        } else {
+          mesh.material = paint;
+        }
       }
       const data = await new GLTFExporter().parseAsync(clone, { binary: true });
-      material?.dispose();
+      for (const d of disposables) d.dispose();
       const url = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }));
       const link = document.createElement('a');
       link.href = url;

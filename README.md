@@ -19,8 +19,8 @@ por padrão). O gêmeo é pintado com as próprias fotos: cada ponto usa as duas
 de visibilidade por um atlas de profundidade. A opção **Usar caixas anotadas** utiliza as caixas do dataset EPFL para
 inicializar a segmentação. Também é possível escolher a detecção automática e comparar o modelo com as fotografias.
 Em **Ajustes avançados → PDI**, o GrabCut pode começar de uma máscara do DeepLab (TF.js) em vez de só da caixa.
-O botão **Baixar modelo GLB** exporta o modelo atual. No 360°, a exportação usa pintura sólida, enquanto a projeção das
-fotografias permanece disponível no visualizador.
+O botão **Baixar modelo GLB** exporta o modelo atual. No 360°, a cor que o shader tira das fotos é assada numa textura
+de 2048 × 2048 no mapa UV do molde, e o GLB leva a carroceria texturizada (a escultura, sem UV, sai em pintura sólida).
 
 O modo 360° ainda utiliza as sequências EPFL incluídas no projeto, com imagens de 376 × 250 pixels. A reconstrução por
 fotogrametria, a importação de sequências próprias e a validação com fotos em duas alturas precisam de uma etapa posterior.

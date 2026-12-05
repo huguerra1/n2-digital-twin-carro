@@ -10,6 +10,61 @@
 import * as THREE from 'three';
 
 const MAX_VIEWS = 24;
+const BAKE_SIZE = 2048; // textura do GLB exportado
+
+const UNIFORMS_GLSL = `varying vec3 vObj;
+varying vec3 vObjN;
+varying float vTire;
+varying float vGlass;
+uniform sampler2D uAtlas;
+uniform sampler2D uDepth;
+uniform mat4 uP[${MAX_VIEWS}];
+uniform vec3 uCam[${MAX_VIEWS}];
+uniform int uCount;
+uniform vec2 uGrid;
+uniform vec2 uImg;
+uniform float uSharp;
+uniform float uDepthBias;
+uniform vec3 uFallback;
+uniform vec3 uTire;
+uniform vec3 uGlass;
+uniform float uGlassMix;
+uniform float uGlassShine;
+uniform float uSelfLight;
+uniform float uUsePhotos;`;
+
+// Cor do ponto (vObj, vObjN, no referencial da malha) tirada das fotos: usada na cena e para assar a textura do GLB.
+// Define projColor e glassMix.
+const PROJECTION_GLSL = `
+vec3 fallback = mix(uFallback, uTire, vTire);
+vec3 projColor = fallback;
+if (uUsePhotos > 0.5) {
+  vec3 n = normalize(vObjN);
+  // As duas melhores fotos: cor pré-multiplicada pelo alfa da máscara e pesada pelo ângulo de visão.
+  vec4 c1 = vec4(0.0);
+  vec4 c2 = vec4(0.0);
+  for (int i = 0; i < ${MAX_VIEWS}; i++) {
+    if (i >= uCount) break;
+    float facing = dot(n, normalize(uCam[i] - vObj));
+    if (facing <= 0.05) continue;
+    vec4 h = uP[i] * vec4(vObj, 1.0);
+    if (h.z <= 0.0) continue;
+    vec2 px = h.xy / h.z;
+    if (px.x < 0.5 || px.y < 0.5 || px.x > uImg.x - 0.5 || px.y > uImg.y - 0.5) continue;
+    float fi = float(i);
+    vec2 cell = vec2(mod(fi, uGrid.x), floor(fi / uGrid.x));
+    vec2 uv = (cell * uImg + px) / (uGrid * uImg);
+    uv.y = 1.0 - uv.y;
+    float d = texture2D(uDepth, uv).r;
+    if (d > 0.0 && h.z > d + uDepthBias) continue; // outra parte do carro está na frente nesta foto
+    vec4 c = texture2D(uAtlas, uv) * pow(facing, uSharp);
+    if (c.a > c1.a) { c2 = c1; c1 = c; } else if (c.a > c2.a) { c2 = c; }
+  }
+  vec4 acc = c1 + c2;
+  if (acc.a > 1e-4) projColor = mix(fallback, acc.rgb / acc.a, clamp(c1.a * 12.0, 0.0, 1.0));
+}
+float glassMix = smoothstep(-0.5, 0.5, vGlass / max(fwidth(vGlass), 1e-5)); // borda do vidro com antisserrilhado
+projColor = mix(projColor, uGlass, glassMix * uGlassMix);`;
 const NEAR = 0.05; // metros: faixa de profundidade do atlas
 const FAR = 30;
 // Pintura sólida: o mesmo verniz da carroceria do modo foto. Com as fotos, a superfície fica fosca para não somar um
@@ -50,56 +105,8 @@ export class Twin360 {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;\nvObjN = objectNormal;\nvTire = tire;\nvGlass = glass;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
-varying vec3 vObj;
-varying vec3 vObjN;
-varying float vTire;
-varying float vGlass;
-uniform sampler2D uAtlas;
-uniform sampler2D uDepth;
-uniform mat4 uP[${MAX_VIEWS}];
-uniform vec3 uCam[${MAX_VIEWS}];
-uniform int uCount;
-uniform vec2 uGrid;
-uniform vec2 uImg;
-uniform float uSharp;
-uniform float uDepthBias;
-uniform vec3 uFallback;
-uniform vec3 uTire;
-uniform vec3 uGlass;
-uniform float uGlassMix;
-uniform float uGlassShine;
-uniform float uSelfLight;
-uniform float uUsePhotos;`)
-        .replace('#include <map_fragment>', `
-vec3 fallback = mix(uFallback, uTire, vTire);
-vec3 projColor = fallback;
-if (uUsePhotos > 0.5) {
-  vec3 n = normalize(vObjN);
-  // As duas melhores fotos: cor pré-multiplicada pelo alfa da máscara e pesada pelo ângulo de visão.
-  vec4 c1 = vec4(0.0);
-  vec4 c2 = vec4(0.0);
-  for (int i = 0; i < ${MAX_VIEWS}; i++) {
-    if (i >= uCount) break;
-    float facing = dot(n, normalize(uCam[i] - vObj));
-    if (facing <= 0.05) continue;
-    vec4 h = uP[i] * vec4(vObj, 1.0);
-    if (h.z <= 0.0) continue;
-    vec2 px = h.xy / h.z;
-    if (px.x < 0.5 || px.y < 0.5 || px.x > uImg.x - 0.5 || px.y > uImg.y - 0.5) continue;
-    float fi = float(i);
-    vec2 cell = vec2(mod(fi, uGrid.x), floor(fi / uGrid.x));
-    vec2 uv = (cell * uImg + px) / (uGrid * uImg);
-    uv.y = 1.0 - uv.y;
-    float d = texture2D(uDepth, uv).r;
-    if (d > 0.0 && h.z > d + uDepthBias) continue; // outra parte do carro está na frente nesta foto
-    vec4 c = texture2D(uAtlas, uv) * pow(facing, uSharp);
-    if (c.a > c1.a) { c2 = c1; c1 = c; } else if (c.a > c2.a) { c2 = c; }
-  }
-  vec4 acc = c1 + c2;
-  if (acc.a > 1e-4) projColor = mix(fallback, acc.rgb / acc.a, clamp(c1.a * 12.0, 0.0, 1.0));
-}
-float glassMix = smoothstep(-0.5, 0.5, vGlass / max(fwidth(vGlass), 1e-5)); // borda do vidro com antisserrilhado
-projColor = mix(projColor, uGlass, glassMix * uGlassMix);
+${UNIFORMS_GLSL}`)
+        .replace('#include <map_fragment>', `${PROJECTION_GLSL}
 diffuseColor.rgb *= projColor;`)
         // Vidro liso e envernizado só com a pintura sólida; com as fotos, o reflexo já está na foto (uGlassShine baixo).
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.12, glassMix * uGlassShine), 0.85, vTire);')
@@ -146,8 +153,11 @@ void main() { gl_FragColor = vec4(vDepth, 0.0, 0.0, 1.0); }`,
   }
 
   // tire (1 nas rodas) e glass (positivo nos vidros): um valor por vértice, só o molde tem; sem eles, tudo é carroceria.
-  setGeometry({ positions, normals, tire, glass }) {
+  // uv, bodyTris e mirrorEnd (só o molde): para assar a textura das fotos no GLB.
+  setGeometry({ positions, normals, tire, glass, uv, bodyTris, mirrorEnd }) {
     const geometry = new THREE.BufferGeometry();
+    if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geometry.userData = { bodyTris, mirrorEnd };
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geometry.setAttribute('tire', new THREE.BufferAttribute(tire ?? new Float32Array(positions.length / 3), 1));
@@ -217,6 +227,68 @@ void main() { gl_FragColor = vec4(vDepth, 0.0, 0.0, 1.0); }`,
     this.uniforms.uDepth.value = target.texture;
   }
 
+  // Textura da carroceria para o GLB: cada texel do mapa UV recebe a cor que o shader tiraria das fotos naquele ponto.
+  // Devolve um canvas (null se a malha não tem UV, como a escultura) já com as bordas das ilhas estendidas, para o
+  // filtro da textura não puxar o fundo vazio.
+  bakeTexture(renderer) {
+    const geometry = this.mesh.geometry;
+    if (!geometry.getAttribute('uv') || !this.cameras.length) return null;
+    if (this.depthDirty) {
+      this.#bakeDepth(renderer);
+      this.depthDirty = false;
+    }
+    const S = BAKE_SIZE;
+    const target = new THREE.WebGLRenderTarget(S, S, { generateMipmaps: false });
+    target.texture.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.ShaderMaterial({
+      uniforms: { ...this.uniforms, uUsePhotos: { value: 1 }, uGlassMix: { value: 0.35 } },
+      side: THREE.DoubleSide,
+      depthTest: false,
+      vertexShader: `attribute float tire;
+attribute float glass;
+varying vec3 vObj;
+varying vec3 vObjN;
+varying float vTire;
+varying float vGlass;
+void main() {
+  vObj = position;
+  vObjN = normal;
+  vTire = tire;
+  vGlass = glass;
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}`,
+      fragmentShader: `${UNIFORMS_GLSL}
+void main() {
+${PROJECTION_GLSL}
+  gl_FragColor = vec4(projColor, 1.0);
+  #include <colorspace_fragment>
+}`,
+    });
+    const scene = new THREE.Scene();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    const previous = { target: renderer.getRenderTarget(), color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(scene, new THREE.Camera());
+    const pixels = new Uint8Array(S * S * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, S, S, pixels);
+    renderer.setClearColor(previous.color, previous.alpha);
+    renderer.setRenderTarget(previous.target);
+    target.dispose();
+    material.dispose();
+    dilate(pixels, S, 8);
+    // A leitura vem de baixo para cima; com flipY (padrão do three.js), v = 0 é a linha de baixo da imagem.
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = S;
+    const image = new ImageData(S, S);
+    for (let y = 0; y < S; y++) image.data.set(pixels.subarray(y * S * 4, (y + 1) * S * 4), (S - 1 - y) * S * 4);
+    canvas.getContext('2d').putImageData(image, 0, 0);
+    return canvas;
+  }
+
   setPaint([r, g, b]) {
     this.uniforms.uFallback.value.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
   }
@@ -237,5 +309,32 @@ void main() { gl_FragColor = vec4(vDepth, 0.0, 0.0, 1.0); }`,
     this.uniforms.uGlassShine.value = photos ? 0.25 : 1;
     Object.assign(this.material, photos ? LOOK.fotos : LOOK.cor);
     this.material.wireframe = p.wireframe;
+  }
+}
+
+// Estende as ilhas da textura assada para os texels vazios em volta (alfa 0), `passes` vezes.
+function dilate(px, S, passes) {
+  for (let p = 0; p < passes; p++) {
+    const src = px.slice();
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const i = (y * S + x) * 4;
+        if (src[i + 3]) continue;
+        let n = 0;
+        const sum = [0, 0, 0];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const xx = x + dx;
+          const yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= S || yy >= S) continue;
+          const j = (yy * S + xx) * 4;
+          if (!src[j + 3]) continue;
+          sum[0] += src[j];
+          sum[1] += src[j + 1];
+          sum[2] += src[j + 2];
+          n++;
+        }
+        if (n) px.set([sum[0] / n, sum[1] / n, sum[2] / n, 255], i);
+      }
+    }
   }
 }
