@@ -199,7 +199,7 @@ export class Mode360 {
         this.twin.setPaint(refined ?? paint ?? [128, 128, 128]);
       }
       this.stats = { ...stats, n: this.views.length, seconds: (performance.now() - t0) / 1000 };
-      this.onStatus(`Gêmeo pronto em ${this.stats.seconds.toFixed(1)} s. Gire a cena com o mouse ou ligue "Comparar com a foto".`);
+      this.onStatus(`Gêmeo pronto em ${this.stats.seconds.toFixed(1)} s. Arraste o modelo ou selecione Girar modelo.`);
     } catch (err) {
       console.error(err);
       this.onStatus(`Erro no modo 360°: ${err.message ?? err}`);

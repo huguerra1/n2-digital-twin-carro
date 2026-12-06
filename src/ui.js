@@ -26,8 +26,8 @@ export const params = {
   length: 4.0,
   widthRatio: 0.42,
   turntable: false,
-  turntableSpeed: 0.25,
-  wheelSpeed: 3,
+  turntableSpeed: 0.50,
+  wheelSpeed: 0,
   wireframe: false,
   rimColor: '#58a6ff',
   // 360°: várias fotos em volta do carro
@@ -53,7 +53,7 @@ export const params = {
   datasetBoxes: true,
 };
 
-export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, onRebuild, onTexture, rimLight, onBuild360, onRemesh360, onCompare, onExport, onMode, onView, onRotate }) {
+export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, onRebuild, onTexture, rimLight, onBuild360, onRemesh360, onCompare, onExport, onMode, onView, onRotate, onTurn, onPlayPhotos }) {
   const byId = (id) => document.getElementById(id);
   const photo = byId('mode-photo');
   const orbit = byId('mode-orbit');
@@ -63,7 +63,9 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
   const exportButton = byId('export-glb');
   const rotate = byId('rotate-model');
   const compare = byId('compare-model');
-  const views = [...document.querySelectorAll('[data-view]')];
+  const viewSelect = byId('view-select');
+  const turns = document.querySelectorAll('[data-turn]');
+  const play = byId('play-photos');
 
   sample.replaceChildren(...Object.entries(samples).map(([label, value]) => new Option(label, value)));
   sample.value = params.amostra;
@@ -80,7 +82,9 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
   exportButton.addEventListener('click', onExport);
   rotate.addEventListener('click', onRotate);
   compare.addEventListener('click', () => onCompare(!params.compare));
-  for (const button of views) button.addEventListener('click', () => onView(button.dataset.view));
+  play.addEventListener('click', onPlayPhotos);
+  for (const button of turns) button.addEventListener('click', () => onTurn(button.dataset.turn));
+  viewSelect.addEventListener('change', () => onView(viewSelect.value));
 
   const gui = new GUI({ container: byId('advanced-controls'), title: 'Parâmetros de reconstrução' });
 
@@ -137,7 +141,7 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
     if (list.some(({ id }) => id === params.car360)) sequence.value = params.car360;
     params.car360 = sequence.value;
   };
-  const sync = ({ mode, ready, busy, model }) => {
+  const sync = ({ mode, ready, busy, model, cameraView }) => {
     const isPhoto = mode === 'foto';
     photo.setAttribute('aria-pressed', String(isPhoto));
     orbit.setAttribute('aria-pressed', String(!isPhoto));
@@ -149,10 +153,16 @@ export function createUI({ samples, onSample, onOpenFile, onWebcam, onAnalyze, o
     compare.hidden = isPhoto;
     compare.disabled = !model || busy;
     compare.setAttribute('aria-pressed', String(params.compare));
-    rotate.disabled = !model || busy;
-    rotate.textContent = isPhoto ? 'Girar' : 'Reproduzir fotos';
-    rotate.setAttribute('aria-pressed', String(isPhoto ? params.turntable : params.play360));
-    for (const button of views) button.disabled = busy || !model || params.compare;
+    play.hidden = isPhoto;
+    play.disabled = !model || busy;
+    play.textContent = params.play360 ? 'Pausar fotos' : 'Reproduzir fotos';
+    play.setAttribute('aria-pressed', String(params.play360));
+    const locked = !model || busy || params.compare;
+    rotate.disabled = viewSelect.disabled = locked;
+    rotate.querySelector('span').textContent = params.turntable ? 'Pausar giro' : 'Girar modelo';
+    rotate.setAttribute('aria-pressed', String(params.turntable));
+    for (const button of turns) button.disabled = locked;
+    viewSelect.value = cameraView;
     byId('stage-empty').hidden = isPhoto || model || busy;
   };
   return { setCars, sync };

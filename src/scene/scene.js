@@ -12,8 +12,8 @@ export function createScene(container) {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x18222d);
-  scene.fog = new THREE.Fog(0x18222d, 8, 20);
+  scene.background = new THREE.Color(0xe5efea);
+  scene.fog = new THREE.Fog(0xe5efea, 5, 17);
   // Mapa de ambiente para os reflexos da pintura (clearcoat).
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -39,22 +39,23 @@ export function createScene(container) {
   scene.add(hemi, sun, rim);
 
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(10, 64),
-    new THREE.MeshStandardMaterial({ color: 0x1d2936, roughness: 0.95 }),
+    new THREE.CircleGeometry(40, 96),
+    new THREE.MeshStandardMaterial({ color: 0x96afa7, roughness: 0.95 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-  const grid = new THREE.GridHelper(14, 28, 0x5a6780, 0x34465d);
+  const grid = new THREE.GridHelper(14, 28, 0x6f9289, 0x829d93);
   grid.position.y = 0.008;
   grid.material.transparent = true;
-  grid.material.opacity = 0.39;
+  grid.material.opacity = 0.20;
   scene.add(grid);
 
   const views = {
-    perspective: [3.9, 2.3, 4.7],
+    perspective: [-2.8, 1.9, 5.4],
     side: [0, 1.15, 6.4],
     front: [6.4, 1.15, 0],
+    frontLeft: [-6.4, 1.15, 0],
     top: [0, 7.1, 0.015],
   };
   function setView(name, modelLength = 4) {
