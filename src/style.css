@@ -21,7 +21,7 @@ body, h1, h2, h3, p, figure, dl, dd { margin: 0; }
 ::selection { background: var(--lavender); color: #18132d; }
 .shell { width: min(1440px, calc(100% - 80px)); margin-inline: auto; }
 .masthead { border-bottom: 1px solid var(--line); }
-.masthead-inner, .brand, button, .intro, .stage-head, .stage-tools, .views, .rotation, .mode-switch { display: flex; align-items: center; }
+.masthead-inner, .brand, button, .stage-head, .stage-tools, .views, .rotation, .mode-switch { display: flex; align-items: center; }
 .masthead-inner { justify-content: space-between; min-height: 62px; }
 .brand { gap: 10px; font-weight: 700; font-size: 1.12rem; }
 .brand-product { color: var(--muted); margin-inline-start: 6px; font-weight: 400; }
@@ -36,10 +36,8 @@ button:disabled, select:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .export { min-height: 38px; background: transparent; color: white; border-color: #676f94; font-size: .94rem; }
 .export:hover:not(:disabled) { background: var(--control); border-color: var(--focus); }
-.intro { display: block; padding-block: 20px 24px; }
-h1 { font-size: clamp(2.5rem, 5.2vw, 4.8rem); letter-spacing: -.04em; line-height: 1; }
 .gesture-hint, figcaption, #stats { color: var(--muted); }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; padding-top: 24px; }
 aside { min-width: 0; }
 .source, .reference { padding: 19px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 h2 { font-size: 1.28rem; line-height: 1.25; letter-spacing: -.02em; }
@@ -102,8 +100,7 @@ dd { font-weight: 700; overflow-wrap: anywhere; }
 }
 @media (max-width: 540px) {
   .shell { width: calc(100% - 28px); }
-  .intro { padding-block: 19px 15px; }
-  h1 { font-size: 2.12rem; }
+  .workspace { padding-top: 15px; }
   .stage-viewport { height: clamp(250px, 37svh, 350px); }
   .stage-head { top: 7px; left: 13px; right: 13px; }
   .stage-tools { flex-wrap: wrap; padding: 12px 12px 6px; gap: 8px; }
