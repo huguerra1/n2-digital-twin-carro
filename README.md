@@ -5,6 +5,14 @@ Atividade de laboratório (N2) de **Processamento Digital de Imagens** e **Compu
 Fotos de um carro viram um gêmeo digital 3D, tudo no navegador: o TensorFlow.js acha o carro, o OpenCV.js recorta e
 mede, e o Three.js monta e renderiza o modelo em tempo real.
 
+## Vídeo de apresentação
+
+O vídeo explica o conceito de gêmeo digital, demonstra a reconstrução do Tata Nano e apresenta o fluxo de PDI,
+inteligência artificial e computação gráfica usado no projeto.
+
+- [Assistir ou baixar o vídeo em MP4](docs/video/tata-nano.mp4)
+- [Baixar as legendas em português](docs/video/tata-nano.srt)
+
 ## Versão de avaliação da reconstrução
 
 O modo foto utiliza um molde com seções arredondadas cujo perfil lateral sai do contorno medido da foto (topo e base em
