@@ -2,21 +2,36 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#113937" />
+    <meta name="theme-color" content="#10132a" />
     <title>Estúdio de veículos | N2 Gêmeos digitais</title>
   </head>
   <body>
     <header class="masthead">
       <div class="shell masthead-inner">
-        <div class="brand"><img src="./favicon.svg" width="42" height="36" alt="N2"><span>Gêmeos digitais</span></div>
+        <div class="brand"><img src="./logo-setas.webp" width="48" height="48" alt=""><span>N2 <span class="brand-product">Gêmeos digitais</span></span></div>
         <button type="button" id="export-glb" class="export" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Baixar GLB</button>
       </div>
     </header>
     <main class="shell">
-      <div class="intro"><h1>Estúdio de veículos</h1><p>Crie um modelo a partir de fotos e explore o carro por todos os lados.</p></div>
+      <div class="intro"><h1>Estúdio de veículos</h1></div>
       <div class="workspace">
+        <section class="stage" aria-labelledby="stage-title">
+          <div class="stage-viewport">
+            <div id="app"></div>
+            <div class="stage-head"><h2 id="stage-title">Modelo 3D</h2><a class="source-link" href="#source">Escolher imagens</a></div>
+            <p id="stage-empty" hidden>Escolha uma sequência e clique em Gerar gêmeo 360°.</p>
+          </div>
+          <div class="stage-tools">
+            <div class="rotation"><button id="rotate-model" class="primary" type="button" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-22 12 12)"/><circle cx="12" cy="12" r="2"/></svg><span>Girar modelo</span></button>
+              <button type="button" data-turn="left" aria-label="Girar 15° à esquerda" title="Girar 15° à esquerda" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m7 11-4-4 4-4M3 7h11a6 6 0 0 1 0 12h-3"/></svg></button>
+              <button type="button" data-turn="right" aria-label="Girar 15° à direita" title="Girar 15° à direita" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m17 11 4-4-4-4m4 4H10a6 6 0 0 0 0 12h3"/></svg></button></div>
+            <div class="views"><label for="view-select">Vista</label><select id="view-select" disabled><option value="free" disabled>Livre</option><option value="perspective" selected>Perspectiva</option><option value="side">Lateral</option><option value="front">Frente</option><option value="top">Teto</option></select></div>
+          </div>
+          <p class="gesture-hint">Arraste para girar. Use a roda do mouse ou a pinça para mudar o zoom.</p>
+          <p id="status" role="status">Preparando a análise de imagens…</p>
+        </section>
         <aside aria-label="Configuração do modelo">
           <section class="source" id="source" aria-labelledby="source-title">
             <h2 id="source-title">Imagens de origem</h2>
@@ -41,21 +56,6 @@
             <button type="button" id="play-photos" aria-pressed="false" hidden disabled>Reproduzir fotos</button></div>
           </section>
         </aside>
-        <section class="stage" aria-labelledby="stage-title">
-          <div class="stage-viewport">
-            <div id="app" aria-label="Cena interativa do veículo"></div>
-            <div class="stage-head"><h2 id="stage-title">Modelo 3D</h2><a class="source-link" href="#source">Escolher imagens</a></div>
-            <p id="stage-empty" hidden>Escolha uma sequência e clique em Gerar gêmeo 360°.</p>
-          </div>
-          <div class="stage-tools">
-            <div class="rotation"><button id="rotate-model" class="primary" type="button" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-22 12 12)"/><circle cx="12" cy="12" r="2"/></svg><span>Girar modelo</span></button>
-              <button type="button" data-turn="left" aria-label="Girar 15° à esquerda" title="Girar 15° à esquerda" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m7 11-4-4 4-4M3 7h11a6 6 0 0 1 0 12h-3"/></svg></button>
-              <button type="button" data-turn="right" aria-label="Girar 15° à direita" title="Girar 15° à direita" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m17 11 4-4-4-4m4 4H10a6 6 0 0 0 0 12h3"/></svg></button></div>
-            <div class="views"><label for="view-select">Vista</label><select id="view-select" disabled><option value="free" disabled>Livre</option><option value="perspective" selected>Perspectiva</option><option value="side">Lateral</option><option value="front">Frente</option><option value="top">Teto</option></select></div>
-          </div>
-          <p class="gesture-hint">Arraste para girar. Use a roda do mouse ou a pinça para aproximar.</p>
-          <p id="status" role="status">Preparando a análise de imagens…</p>
-        </section>
       </div>
       <details class="drawer measurements"><summary>Medidas e análise</summary>
         <div class="analysis-grid"><div><dl id="info"></dl><div id="palette" aria-label="Cores do veículo"></div></div>

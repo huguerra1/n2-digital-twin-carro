@@ -4,22 +4,23 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export function createScene(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // o PCFSoftShadowMap saiu do three.js r18x
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.domElement.setAttribute('role', 'img');
+  renderer.domElement.setAttribute('aria-label', 'Modelo 3D do veículo. Arraste para girar.');
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xe5efea);
-  scene.fog = new THREE.Fog(0xe5efea, 5, 17);
+
   // Mapa de ambiente para os reflexos da pintura (clearcoat).
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 0.9, 0);
   controls.enableDamping = true;
@@ -39,20 +40,26 @@ export function createScene(container) {
   scene.add(hemi, sun, rim);
 
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(40, 96),
-    new THREE.MeshStandardMaterial({ color: 0x96afa7, roughness: 0.95 }),
+    new THREE.CircleGeometry(3.2, 96),
+    new THREE.MeshStandardMaterial({ color: 0x22274e, roughness: 0.88 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-  const grid = new THREE.GridHelper(14, 28, 0x6f9289, 0x829d93);
-  grid.position.y = 0.008;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.20;
+  const grid = new THREE.Group();
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    color: 0x8784e5, transparent: true, opacity: 0.58, toneMapped: false,
+  });
+  for (const [radius, width] of [[2.75, 0.012], [3.15, 0.024], [3.4, 0.012]]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius - width, radius, 96), ringMaterial);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.008;
+    grid.add(ring);
+  }
   scene.add(grid);
 
   const views = {
-    perspective: [-2.8, 1.9, 5.4],
+    perspective: [-2.6, 2.35, 5.1],
     side: [0, 1.15, 6.4],
     front: [6.4, 1.15, 0],
     frontLeft: [-6.4, 1.15, 0],
@@ -69,7 +76,7 @@ export function createScene(container) {
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
     camera.aspect = width / height;
-    if (controls.enabled) camera.fov = Math.max(42, 42 / Math.max(camera.aspect, 0.66));
+    if (controls.enabled) camera.fov = Math.max(46, 46 / Math.max(camera.aspect, 0.66));
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
   }
