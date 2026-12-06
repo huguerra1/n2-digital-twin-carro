@@ -1,251 +1,251 @@
 1
-00:00:00,500 --> 00:00:03,230
+00:00:00,450 --> 00:00:02,660
 Gêmeo digital de veículos.
 
 2
-00:00:04,030 --> 00:00:08,290
+00:00:03,510 --> 00:00:06,580
 Uma atividade de processamento de imagens e computação
 
 3
-00:00:08,290 --> 00:00:09,070
+00:00:06,580 --> 00:00:07,460
 gráfica.
 
 4
-00:00:10,070 --> 00:00:14,160
+00:00:08,510 --> 00:00:11,290
 Um gêmeo digital é uma representação digital de
 
 5
-00:00:14,160 --> 00:00:17,130
+00:00:11,290 --> 00:00:14,120
 um objeto ou sistema do mundo físico.
 
 6
-00:00:17,930 --> 00:00:22,870
+00:00:14,970 --> 00:00:18,810
 Dados capturados do objeto alimentam essa representação.
 
 7
-00:00:23,770 --> 00:00:27,120
+00:00:19,660 --> 00:00:23,090
 No projeto, fotografias ajudam a construir um modelo
 
 8
-00:00:27,120 --> 00:00:30,610
+00:00:23,090 --> 00:00:26,380
 tridimensional que podemos visualizar e analisar.
 
 9
-00:00:31,610 --> 00:00:35,160
+00:00:27,430 --> 00:00:30,390
 Esta página transforma imagens de carros em modelos
 
 10
-00:00:35,160 --> 00:00:37,850
+00:00:30,390 --> 00:00:32,880
 tridimensionais que podemos explorar.
 
 11
-00:00:38,750 --> 00:00:41,440
+00:00:33,730 --> 00:00:36,260
 No modo fotos trezentos e sessenta graus,
 
 12
-00:00:41,440 --> 00:00:45,180
+00:00:36,260 --> 00:00:39,460
 usamos imagens capturadas ao redor do veículo.
 
 13
-00:00:46,080 --> 00:00:48,530
+00:00:40,310 --> 00:00:42,810
 Aqui escolhemos a sequência do Tata Nano,
 
 14
-00:00:48,530 --> 00:00:51,400
+00:00:42,810 --> 00:00:45,230
 composta por vinte e quatro fotos.
 
 15
-00:00:52,200 --> 00:00:53,720
+00:00:46,080 --> 00:00:47,370
 Ao clicar em gerar,
 
 16
-00:00:53,720 --> 00:00:57,240
+00:00:47,370 --> 00:00:50,010
 a aplicação começa a construir o gêmeo.
 
 17
-00:00:58,340 --> 00:01:01,240
+00:00:51,080 --> 00:00:54,220
 O modelo pronto pode ser inspecionado diretamente no
 
 18
-00:01:01,240 --> 00:01:02,680
+00:00:54,220 --> 00:00:55,180
 navegador.
 
 19
-00:01:03,580 --> 00:01:06,270
+00:00:56,030 --> 00:00:58,790
 A imagem de referência mostra uma das fotografias
 
 20
-00:01:06,270 --> 00:01:08,590
+00:00:58,790 --> 00:01:00,730
 e o contorno identificado.
 
 21
-00:01:09,390 --> 00:01:11,240
+00:01:01,580 --> 00:01:03,270
 Em medidas e análise,
 
 22
-00:01:11,240 --> 00:01:16,880
+00:01:03,270 --> 00:01:07,170
 aparecem dimensões estimadas e informações da reconstrução.
 
 23
-00:01:17,680 --> 00:01:20,870
+00:01:08,980 --> 00:01:11,160
 A máscara separa a silhueta do carro do
 
 24
-00:01:20,870 --> 00:01:22,220
+00:01:11,160 --> 00:01:12,530
 fundo da imagem.
 
 25
-00:01:23,220 --> 00:01:27,060
+00:01:13,580 --> 00:01:16,190
 O processo começa com as fotos do veículo.
 
 26
-00:01:27,960 --> 00:01:30,560
+00:01:17,040 --> 00:01:19,840
 A inteligência artificial encontra o carro em cada
 
 27
-00:01:30,560 --> 00:01:31,920
+00:01:19,840 --> 00:01:20,740
 imagem.
 
 28
-00:01:32,820 --> 00:01:36,560
+00:01:21,590 --> 00:01:24,830
 O processamento de imagens extrai suas silhuetas.
 
 29
-00:01:37,360 --> 00:01:40,640
+00:01:25,680 --> 00:01:28,410
 A reconstrução usa as vistas para ajustar a
 
 30
-00:01:40,640 --> 00:01:42,370
+00:01:28,410 --> 00:01:30,160
 forma tridimensional.
 
 31
-00:01:43,170 --> 00:01:47,050
+00:01:31,010 --> 00:01:33,960
 Por fim, a computação gráfica mostra o resultado
 
 32
-00:01:47,050 --> 00:01:49,600
+00:01:33,960 --> 00:01:36,360
 e aplica as fotografias ao modelo.
 
 33
-00:01:50,600 --> 00:01:54,370
+00:01:37,410 --> 00:01:40,170
 As técnicas combinam inteligência artificial,
 
 34
-00:01:54,370 --> 00:01:58,830
+00:01:40,170 --> 00:01:43,700
 processamento digital de imagens e computação gráfica.
 
 35
-00:01:59,730 --> 00:02:02,560
+00:01:44,550 --> 00:01:47,660
 O modelo Coco SSD localiza o veículo e
 
 36
-00:02:02,560 --> 00:02:05,030
+00:01:47,660 --> 00:01:49,460
 fornece uma caixa inicial.
 
 37
-00:02:05,830 --> 00:02:10,920
+00:01:50,310 --> 00:01:53,850
 O GrabCut e as operações morfológicas produzem e
 
 38
-00:02:10,920 --> 00:02:12,890
+00:01:53,850 --> 00:01:55,380
 refinam a máscara.
 
 39
-00:02:13,790 --> 00:02:17,490
+00:01:56,240 --> 00:01:59,830
 Contornos, bordas, transformada de Hough e agrupamento de
 
 40
-00:02:17,490 --> 00:02:20,600
+00:01:59,830 --> 00:02:02,610
 cores extraem características da imagem.
 
 41
-00:02:21,400 --> 00:02:24,120
+00:02:03,460 --> 00:02:05,330
 No modo trezentos e sessenta,
 
 42
-00:02:24,120 --> 00:02:27,270
+00:02:05,330 --> 00:02:07,410
 a câmera é calibrada e um molde é
 
 43
-00:02:27,270 --> 00:02:29,440
-ajustado � s silhuetas.
+00:02:07,410 --> 00:02:09,050
+ajustado às silhuetas.
 
 44
-00:02:30,240 --> 00:02:33,060
+00:02:09,850 --> 00:02:12,160
 O Three.js renderiza a malha,
 
 45
-00:02:33,060 --> 00:02:37,680
+00:02:12,160 --> 00:02:15,680
 materiais, iluminação e câmera interativa.
 
 46
-00:02:38,680 --> 00:02:43,580
+00:02:16,730 --> 00:02:20,120
 Depois da reconstrução, o botão girar modelo apresenta
 
 47
-00:02:43,580 --> 00:02:46,620
+00:02:20,120 --> 00:02:22,610
 o veículo por diferentes ângulos.
 
 48
-00:02:49,280 --> 00:02:52,950
+00:02:27,340 --> 00:02:29,840
 Também podemos pausar o giro e movimentar a
 
 49
-00:02:52,950 --> 00:02:54,340
+00:02:29,840 --> 00:02:31,220
 cena com o mouse.
 
 50
-00:02:58,980 --> 00:03:02,330
+00:02:36,930 --> 00:02:40,240
 O seletor de vista oferece enquadramentos como lateral,
 
 51
-00:03:02,330 --> 00:03:03,990
+00:02:40,240 --> 00:02:41,700
 frente e teto.
 
 52
-00:03:10,480 --> 00:03:14,480
+00:02:48,530 --> 00:02:51,860
 A comparação posiciona o modelo sobre uma fotografia
 
 53
-00:03:14,480 --> 00:03:15,590
+00:02:51,860 --> 00:02:52,920
 da sequência.
 
 54
-00:03:20,180 --> 00:03:23,030
+00:02:58,140 --> 00:03:01,260
 Por fim, baixar GLB exporta o modelo para
 
 55
-00:03:23,030 --> 00:03:25,620
+00:03:01,260 --> 00:03:03,340
 outros programas compatíveis.
 
 56
-00:03:26,620 --> 00:03:30,400
+00:03:04,390 --> 00:03:07,520
 As imagens de origem e a segmentação influenciam
 
 57
-00:03:30,400 --> 00:03:32,160
+00:03:07,520 --> 00:03:09,160
 a fidelidade do gêmeo.
 
 58
-00:03:33,060 --> 00:03:37,600
+00:03:10,010 --> 00:03:12,630
 As medidas são estimadas a partir de hipóteses
 
 59
-00:03:37,600 --> 00:03:40,280
+00:03:12,630 --> 00:03:14,360
 e parâmetros do modelo.
 
 60
-00:03:41,180 --> 00:03:43,750
+00:03:15,210 --> 00:03:17,810
 O modo atual usa sequências de exemplo,
 
 61
-00:03:43,750 --> 00:03:46,990
+00:03:17,810 --> 00:03:20,530
 e detalhes ocultos podem ser aproximados.
 
 62
-00:03:48,090 --> 00:03:51,490
+00:03:21,580 --> 00:03:24,550
 Do conjunto de fotos ao modelo interativo.
 
 63
-00:03:52,390 --> 00:03:54,930
+00:03:25,400 --> 00:03:27,660
 Gêmeo digital do Tata Nano.
