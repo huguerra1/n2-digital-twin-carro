@@ -40,8 +40,6 @@ export class CarTwin {
     const L = p.length;
     const s = L / rect.width; // metros por pixel, assumindo o comprimento informado na interface
     const Hm = rect.height * s;
-    const bottom = rect.y + rect.height;
-    const toY = (py) => (bottom - py) * s;
     const side = sideProfile(polygon, rect, plan.wheels);
     const flip = side.front === 'left';
     const model = decode(encode({
@@ -95,7 +93,8 @@ export class CarTwin {
       const z = 0.97 * planW(x) - TIRE_WIDTH / 2 + 0.02;
       for (const sgn of [1, -1]) {
         const wheel = new THREE.Mesh(geo, [this.tire, rimMat, rimMat]);
-        wheel.position.set(x, toY(w.y), sgn * z);
+        // O contorno recortado pode excluir a base do pneu.
+        wheel.position.set(x, r, sgn * z);
         wheel.castShadow = true;
         this.car.add(wheel);
         this.wheels.push(wheel);

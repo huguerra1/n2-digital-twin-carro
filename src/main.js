@@ -31,7 +31,7 @@ const capture = new Capture();
 const view = createScene($('app'));
 const twin = new CarTwin(view.scene);
 const twin360 = new Twin360(view.scene);
-const state = { mode: 'foto', ready: false, busy: false, dirty: false, lastRun: 0, detection: null, plan: null, tfMs: 0, hudAt: 0 };
+const state = { mode: 'foto', cameraView: 'perspective', ready: false, busy: false, dirty: false, lastRun: 0, detection: null, plan: null, tfMs: 0, hudAt: 0 };
 
 // Só em `npm run dev`: acesso pelo console do navegador para depurar (não entra no build).
 if (import.meta.env.DEV) window.__gemeo = { view, twin, twin360, params, state, get mode360() { return mode360; } };
@@ -53,20 +53,37 @@ const ui = createUI({
   onWebcam: () => useSource(() => capture.startWebcam()),
   onMode: setMode,
   onView: (name) => {
+    params.turntable = false;
+    state.cameraView = name;
     if (state.mode === '360') {
       params.play360 = false;
       twin360.syncAngle = null;
       twin360.group.rotation.y = 0;
     } else {
-      params.turntable = false;
       twin.group.rotation.y = 0;
     }
-    view.setView(name, (state.mode === '360' ? mode360.result?.dims.length : twin.dims?.length) ?? 4);
+    const preset = name === 'front' && state.mode === 'foto' && twin.dims?.front === 'left' ? 'frontLeft' : name;
+    view.setView(preset, (state.mode === '360' ? mode360.result?.dims.length : twin.dims?.length) ?? 4);
     syncUI();
   },
   onRotate: () => {
-    if (state.mode === '360') params.play360 = !params.play360;
-    else params.turntable = !params.turntable;
+    params.play360 = false;
+    params.turntable = !params.turntable;
+    state.cameraView = 'free';
+    syncUI();
+  },
+  onTurn: (direction) => {
+    params.turntable = params.play360 = false;
+    twin360.syncAngle = null;
+    const current = state.mode === '360' ? twin360 : twin;
+    current.group.rotation.y += (direction === 'left' ? -1 : 1) * Math.PI / 12;
+    state.cameraView = 'free';
+    syncUI();
+  },
+  onPlayPhotos: () => {
+    params.turntable = false;
+    params.play360 = !params.play360;
+    state.cameraView = 'free';
     syncUI();
   },
   onAnalyze: () => (state.dirty = true),
@@ -130,6 +147,7 @@ const ui = createUI({
       params.compare = false;
       mode360.setCompare(false);
     }
+    params.turntable = params.play360 = false;
     const result = mode360.build();
     syncUI();
     await result;
@@ -138,6 +156,11 @@ const ui = createUI({
   },
   onRemesh360: async () => {
     if (state.mode !== '360' || !mode360.ready) return;
+    if (params.compare) {
+      params.compare = false;
+      mode360.setCompare(false);
+    }
+    params.turntable = params.play360 = false;
     const result = mode360.remesh();
     syncUI();
     await result;
@@ -145,15 +168,22 @@ const ui = createUI({
     syncUI();
   },
   onCompare: (on) => {
+    params.turntable = false;
     params.compare = on;
     mode360.setCompare(on);
     syncUI();
   },
 });
 
+view.controls.addEventListener('start', () => {
+  state.cameraView = 'free';
+  params.turntable = params.play360 = false;
+  syncUI();
+});
+
 function syncUI() {
   const model = state.mode === '360' ? mode360.ready : Boolean(state.plan);
-  ui.sync({ mode: state.mode, ready: state.ready, busy: mode360.busy, model });
+  ui.sync({ mode: state.mode, ready: state.ready, busy: mode360.busy, model, cameraView: state.cameraView });
 }
 
 function setMode(mode) {
@@ -162,6 +192,8 @@ function setMode(mode) {
     params.compare = false;
     mode360.setCompare(false);
   }
+  params.turntable = params.play360 = false;
+  state.cameraView = 'free';
   state.mode = mode;
   twin.group.visible = mode === 'foto';
   twin360.group.visible = mode === '360';
@@ -390,7 +422,7 @@ view.renderer.setAnimationLoop((now) => {
 
 async function init() {
   try {
-    statusEl.textContent = 'Carregando OpenCV.js (~13 MB) e COCO-SSD…';
+    statusEl.textContent = 'Preparando a análise de imagens…';
     await Promise.all([loadOpenCV(), loadModel(), capture.loadImage(sampleUrl(params.amostra))]);
     state.ready = true;
     state.dirty = true;
@@ -405,4 +437,5 @@ async function init() {
     statusEl.textContent = `Falha ao iniciar: ${err.message ?? err}`;
   }
 }
+syncUI();
 init();

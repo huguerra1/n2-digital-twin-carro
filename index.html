@@ -2,79 +2,66 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111519" />
-    <title>Gêmeo digital de carro</title>
+    <meta name="theme-color" content="#10132a" />
+    <title>Estúdio de veículos | N2 Gêmeos digitais</title>
   </head>
   <body>
     <header class="masthead">
       <div class="shell masthead-inner">
-        <div class="brand"><span class="brand-mark" aria-hidden="true"></span><h1>Gêmeo digital <span>de carro</span></h1></div>
-        <div class="mode-switch" role="group" aria-label="Modo de reconstrução">
-          <button type="button" id="mode-photo" aria-pressed="true">Foto única</button>
-          <button type="button" id="mode-orbit" aria-pressed="false">Reconstrução 360°</button>
-        </div>
-        <button type="button" id="export-glb" class="export" disabled>Baixar GLB</button>
+        <div class="brand"><img src="./logo-setas.webp" width="48" height="48" alt=""><span>N2 <span class="brand-product">Gêmeos digitais</span></span></div>
+        <button type="button" id="export-glb" class="export" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Baixar GLB</button>
       </div>
     </header>
-    <main class="shell workspace">
-      <div class="setup">
-        <div class="source-controls" id="photo-controls">
-          <label>Foto de exemplo <select id="sample-select"></select></label>
-          <button type="button" id="open-file" class="primary">Abrir foto ou vídeo</button>
-          <button type="button" id="open-webcam" class="quiet">Usar webcam</button>
-        </div>
-        <div class="source-controls" id="orbit-controls" hidden>
-          <label>Sequência de fotos <select id="sequence-select" disabled></select></label>
-          <button type="button" id="generate-360" class="primary" disabled>Gerar gêmeo 360°</button>
-        </div>
-      </div>
-      <div class="inspection">
+    <main class="shell">
+      <div class="workspace">
         <section class="stage" aria-labelledby="stage-title">
-          <div class="stage-head">
-            <h2 id="stage-title">Modelo 3D</h2>
-            <div id="stats" aria-label="Taxa de quadros"></div>
-          </div>
           <div class="stage-viewport">
-            <div id="app" aria-label="Cena interativa do veículo"></div>
+            <div id="app"></div>
+            <div class="stage-head"><h2 id="stage-title">Modelo 3D</h2><a class="source-link" href="#source">Escolher imagens</a></div>
             <p id="stage-empty" hidden>Escolha uma sequência e clique em Gerar gêmeo 360°.</p>
-            <div class="stage-controls">
-              <div class="view-switch" role="group" aria-label="Ângulo de inspeção">
-                <button type="button" data-view="perspective">Perspectiva</button>
-                <button type="button" data-view="side">Lateral</button>
-                <button type="button" data-view="front">Frente</button>
-                <button type="button" data-view="top">Teto</button>
-              </div>
-              <button type="button" id="rotate-model" aria-pressed="false">Girar</button>
-              <button type="button" id="compare-model" aria-pressed="false" hidden disabled>Comparar com a foto</button>
-            </div>
           </div>
-          <p id="status" role="status">Carregando as ferramentas de análise…</p>
+          <div class="stage-tools">
+            <div class="rotation"><button id="rotate-model" class="primary" type="button" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-22 12 12)"/><circle cx="12" cy="12" r="2"/></svg><span>Girar modelo</span></button>
+              <button type="button" data-turn="left" aria-label="Girar 15° à esquerda" title="Girar 15° à esquerda" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m7 11-4-4 4-4M3 7h11a6 6 0 0 1 0 12h-3"/></svg></button>
+              <button type="button" data-turn="right" aria-label="Girar 15° à direita" title="Girar 15° à direita" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m17 11 4-4-4-4m4 4H10a6 6 0 0 0 0 12h3"/></svg></button></div>
+            <div class="views"><label for="view-select">Vista</label><select id="view-select" disabled><option value="free" disabled>Livre</option><option value="perspective" selected>Perspectiva</option><option value="side">Lateral</option><option value="front">Frente</option><option value="top">Teto</option></select></div>
+          </div>
+          <p class="gesture-hint">Arraste para girar. Use a roda do mouse ou a pinça para mudar o zoom.</p>
+          <p id="status" role="status">Preparando a análise de imagens…</p>
         </section>
-        <aside class="inspection-aside" aria-label="Imagens e medições">
-          <section aria-labelledby="references-title">
-            <h2 id="references-title">Imagem de referência</h2>
-            <div class="previews">
-              <figure><canvas id="preview-overlay"></canvas><figcaption>Foto com contorno</figcaption></figure>
-              <figure><canvas id="preview-mask"></canvas><figcaption>Máscara do veículo</figcaption></figure>
+        <aside aria-label="Configuração do modelo">
+          <section class="source" id="source" aria-labelledby="source-title">
+            <h2 id="source-title">Imagens de origem</h2>
+            <div class="mode-switch" role="group" aria-label="Modo de reconstrução">
+              <button type="button" id="mode-photo" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg> Foto única</button>
+              <button type="button" id="mode-orbit" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-22 12 12)"/><circle cx="12" cy="12" r="2"/></svg> Fotos 360°</button>
+            </div>
+            <div class="source-controls" id="photo-controls">
+              <label for="sample-select">Usar um exemplo</label><select id="sample-select"></select>
+              <button type="button" id="open-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Abrir foto ou vídeo</button>
+              <button type="button" id="open-webcam" class="text-button">Usar webcam</button>
+            </div>
+            <div class="source-controls" id="orbit-controls" hidden>
+              <label for="sequence-select">Sequência de exemplo</label><select id="sequence-select" disabled></select>
+              <button type="button" id="generate-360" class="primary" disabled>Gerar gêmeo 360°</button>
             </div>
           </section>
-          <section class="measurements" aria-labelledby="measurements-title">
-            <h2 id="measurements-title">Análise</h2>
-            <dl id="info"></dl>
-            <div id="palette" aria-label="Paleta extraída do veículo"></div>
-            <details class="diagnostics">
-              <summary>Diagnóstico da reconstrução</summary>
-              <dl id="diagnostic-info"></dl>
-            </details>
+          <section class="reference" aria-labelledby="references-title">
+            <h2 id="references-title">Foto de referência</h2>
+            <canvas id="preview-overlay" role="img" aria-label="Foto usada na análise, com o contorno do veículo"></canvas>
+            <div class="ref-actions"><button type="button" id="compare-model" aria-pressed="false" hidden disabled>Comparar com a foto</button>
+            <button type="button" id="play-photos" aria-pressed="false" hidden disabled>Reproduzir fotos</button></div>
           </section>
         </aside>
       </div>
-      <details class="settings">
-        <summary>Ajustes avançados</summary>
-        <div id="advanced-controls"></div>
+      <details class="drawer measurements"><summary>Medidas e análise</summary>
+        <div class="analysis-grid"><div><dl id="info"></dl><div id="palette" aria-label="Cores do veículo"></div></div>
+        <div><h3>Diagnóstico da reconstrução</h3><dl id="diagnostic-info"></dl><div id="stats" aria-label="Taxa de quadros"></div></div>
+        <figure><canvas id="preview-mask"></canvas><figcaption>Máscara do veículo</figcaption></figure></div>
       </details>
+      <details class="drawer"><summary>Ajustes avançados</summary><div id="advanced-controls"></div></details>
     </main>
     <input id="file" type="file" accept="image/*,video/*" hidden />
     <script type="module" src="/src/main.js"></script>
